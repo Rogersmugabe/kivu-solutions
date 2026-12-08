@@ -10,6 +10,8 @@ import { groupReceipts, paymentBreakdown, refundFor, refundTotals, returnableQty
 import { downloadCsv } from '@/lib/csv';
 import { isMissingFunction, rows, rpc, supabase } from '@/lib/supabase';
 import type { Sale, SaleReturn } from '@/lib/types';
+import { isShopBar } from '@/lib/access';
+import { SECTION_LABELS, sectionTotals } from '@/lib/sections';
 
 type RefundMethod = SaleReturn['refund_method'];
 interface ReturnForm { qty: number; reason: string; method: RefundMethod; reference: string; restock: boolean }
@@ -32,6 +34,9 @@ export default function Sales() {
   const [payment, setPayment] = useState('all');
   const [status, setStatus] = useState('all');
   const [search, setSearch] = useState('');
+  // Shop & bar businesses: filter and total by section (migration 011).
+  const hybrid = isShopBar(shop.business_type);
+  const [section, setSection] = useState<'all' | 'shop' | 'bar'>('all');
   const [page, setPage] = useState(1);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const sales = useSales(days);
@@ -71,12 +76,14 @@ export default function Sales() {
     return receipts.filter(r => {
       const first = r.rows[0];
       if (status === 'completed' && r.voided) return false;
+      if (hybrid && section !== 'all' && !r.rows.some(x => x.section === section)) return false;
       if (status === 'voided' && !r.rows.some(x => x.status === 'voided')) return false;
       if (payment !== 'all' && !(first.payment || 'Cash').toLowerCase().includes(payment.toLowerCase())) return false;
       if (q && !r.rows.some(x => [x.receipt_no, x.product_name, x.employee_name, x.payment, x.payment_ref].some(v => (v || '').toLowerCase().includes(q)))) return false;
       return true;
     });
-  }, [receipts, search, status, payment]);
+  }, [receipts, search, status, payment, hybrid, section]);
+  const bySection = useMemo(() => sectionTotals(sales.data ?? []), [sales.data]);
 
   const totals = useMemo(() => {
     const live = (sales.data ?? []).filter(s => s.status !== 'voided');
@@ -102,7 +109,8 @@ export default function Sales() {
   function exportCsv() {
     downloadCsv(`kivu-sales-${businessDay(new Date())}.csv`, (sales.data ?? []).map(s => ({
       date: formatDateTime(s.created_at), receipt: s.receipt_no, product: s.product_name, quantity: s.entered_qty ?? s.qty, unit: s.sold_unit,
-      total: s.total, discount: s.discount, cost: s.cost, payment: s.payment, payment_ref: s.payment_ref || '', status: s.status || 'completed', staff: s.employee_name
+      total: s.total, discount: s.discount, cost: s.cost, payment: s.payment, payment_ref: s.payment_ref || '', status: s.status || 'completed', staff: s.employee_name,
+      ...(hybrid ? { section: s.section ? SECTION_LABELS[s.section] : '' } : {})
     })));
   }
 
@@ -120,6 +128,13 @@ export default function Sales() {
         <Stat label="Mobile Money" value={money(totals.momo)} />
         <Stat label="Bank" value={money(totals.bank)} />
       </div>
+      {hybrid && (
+        <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat label="Shop section" value={money(bySection.shop)} hint="Before refunds" />
+          <Stat label="Bar section" value={money(bySection.bar)} hint="Before refunds" />
+          {bySection.other > 0 && <Stat label="Before sections" value={money(bySection.other)} hint="Sales made before Shop & bar" />}
+        </div>
+      )}
 
       <Card bodyClassName="p-0">
         <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 p-4">
@@ -130,6 +145,11 @@ export default function Sales() {
           <Select aria-label="Payment method" value={payment} onChange={e => { setPayment(e.target.value); setPage(1); }} className="w-auto">
             <option value="all">All payments</option><option value="Cash">Cash</option><option value="Mobile Money">Mobile Money</option><option value="Bank">Bank</option><option value="Split">Split</option>
           </Select>
+          {hybrid && (
+            <Select aria-label="Section" value={section} onChange={e => { setSection(e.target.value as 'all' | 'shop' | 'bar'); setPage(1); }} className="w-auto">
+              <option value="all">Both sections</option><option value="shop">Shop</option><option value="bar">Bar</option>
+            </Select>
+          )}
           <Select aria-label="Status" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }} className="w-auto">
             <option value="all">All statuses</option><option value="completed">Completed</option><option value="voided">With voids</option>
           </Select>
@@ -146,7 +166,7 @@ export default function Sales() {
                   <tr key={r.key} className="hover:bg-zinc-50/70">
                     <td className="td whitespace-nowrap text-zinc-600">{formatDateTime(r.createdAt)}</td>
                     <td className="td"><span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs">{r.rows[0].receipt_no || '—'}</span></td>
-                    <td className="td max-w-[260px] truncate">{r.rows[0].product_name}{r.rows.length > 1 && <span className="text-zinc-500"> + {r.rows.length - 1} more</span>}</td>
+                    <td className="td max-w-[260px] truncate">{hybrid && [...new Set(r.rows.map(x => x.section).filter(Boolean))].map(x => <Badge key={x} tone={x === 'bar' ? 'info' : 'neutral'} className="mr-1.5">{SECTION_LABELS[x!]}</Badge>)}{r.rows[0].product_name}{r.rows.length > 1 && <span className="text-zinc-500"> + {r.rows.length - 1} more</span>}</td>
                     <td className="td"><Badge tone={/split/i.test(r.rows[0].payment || '') ? 'info' : 'neutral'}>{/split/i.test(r.rows[0].payment || '') ? 'Split' : r.rows[0].payment || 'Cash'}</Badge></td>
                     <td className="td text-zinc-600">{r.rows[0].employee_name || '—'}</td>
                     <td className="td text-right font-semibold tabular">{r.voided ? <Badge tone="bad">Voided</Badge> : money(r.total)}</td>

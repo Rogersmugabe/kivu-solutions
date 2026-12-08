@@ -8,23 +8,27 @@ import { formatDate, money } from '@/lib/format';
 import { baseUnit, bulkUnit, stockStatus, unitsPerBulk } from '@/lib/sales';
 import { parseCsv } from '@/lib/csv';
 import { isMissingFunction, rpc, supabase } from '@/lib/supabase';
-import type { Product } from '@/lib/types';
+import type { Product, Section } from '@/lib/types';
+import { isShopBar } from '@/lib/access';
+import { SECTION_LABELS, SECTION_OPTIONS, productSection } from '@/lib/sections';
 
 interface Draft {
   name: string; category: string; barcode: string; base_unit: string; bulk_unit: string; units_per_bulk: number;
-  cost: number; price: number; low_stock: number; qty: number; expiry_date: string; preferred_supplier_id: string;
+  cost: number; price: number; low_stock: number; qty: number; expiry_date: string; preferred_supplier_id: string; section: Section;
 }
-const emptyDraft: Draft = { name: '', category: '', barcode: '', base_unit: 'Piece', bulk_unit: 'Carton', units_per_bulk: 1, cost: 0, price: 0, low_stock: 5, qty: 0, expiry_date: '', preferred_supplier_id: '' };
+const emptyDraft: Draft = { name: '', category: '', barcode: '', base_unit: 'Piece', bulk_unit: 'Carton', units_per_bulk: 1, cost: 0, price: 0, low_stock: 5, qty: 0, expiry_date: '', preferred_supplier_id: '', section: 'both' };
 const toDraft = (p: Product): Draft => ({
   name: p.name, category: p.category || '', barcode: p.barcode || '', base_unit: baseUnit(p), bulk_unit: bulkUnit(p), units_per_bulk: unitsPerBulk(p),
   cost: Number(p.cost || 0), price: Number(p.price || 0), low_stock: Number(p.low_stock || 0), qty: Number(p.qty || 0),
-  expiry_date: p.expiry_date || '', preferred_supplier_id: p.preferred_supplier_id || ''
+  expiry_date: p.expiry_date || '', preferred_supplier_id: p.preferred_supplier_id || '', section: productSection(p)
 });
 
 /** A new product as kivu_create_products() takes it (supabase/migrations/004). */
 interface NewProduct {
   name: string; price: number; cost: number; low_stock: number; category: string | null; barcode: string | null;
   base_unit: string; bulk_unit: string; units_per_bulk: number; expiry_date: string | null; preferred_supplier_id: string | null; opening_qty: number;
+  /** Shop & bar businesses (migration 011); older databases ignore it. */
+  section?: Section;
 }
 
 /** Creates products at 0 in stock and records any opening stock as a stock movement, so stock
@@ -38,7 +42,7 @@ async function createProducts(shopId: string, list: NewProduct[], audit: (action
   }
   // Before migration 004: insert at 0 in stock, then record the opening stock through the
   // same movement the Stock page uses.
-  const rowsOut = list.map(({ opening_qty: _q, category: _c, ...r }) => ({ ...r, shop_id: shopId, qty: 0 }));
+  const rowsOut = list.map(({ opening_qty: _q, category: _c, section: _s, ...r }) => ({ ...r, shop_id: shopId, qty: 0 }));
   let res = await supabase.from('products').insert(rowsOut.map((r, i) => ({ ...r, category: list[i].category }))).select('id');
   // The category column is added by supabase/migrations/001; before that, save without it.
   if (res.error && /column/i.test(res.error.message)) res = await supabase.from('products').insert(rowsOut).select('id');
@@ -67,9 +71,12 @@ export default function Products() {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [status, setStatus] = useState<'all' | 'low' | 'out'>('all');
+  const hybrid = isShopBar(shop.business_type);
+  const [sectionFilter, setSectionFilter] = useState<Section | 'all'>('all');
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [importOpen, setImportOpen] = useState(false);
+  const [bulkSection, setBulkSection] = useState<Section | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const list = products.data ?? [];
@@ -77,6 +84,7 @@ export default function Products() {
   const filtered = list.filter(p => {
     const q = search.trim().toLowerCase();
     if (category !== 'All' && p.category !== category) return false;
+    if (hybrid && sectionFilter !== 'all' && productSection(p) !== sectionFilter) return false;
     if (status !== 'all' && stockStatus(p) !== status && !(status === 'low' && stockStatus(p) === 'out')) return false;
     return !q || p.name.toLowerCase().includes(q) || (p.barcode || '').includes(q) || (p.category || '').toLowerCase().includes(q);
   });
@@ -92,7 +100,8 @@ export default function Products() {
       const { requested } = await createProducts(shop.id, [{
         name: d.name.trim(), price: d.price, cost: d.cost, low_stock: d.low_stock, category: extras.category, barcode: d.barcode.trim() || null,
         base_unit: d.base_unit.trim() || 'Piece', bulk_unit: d.bulk_unit.trim() || 'Carton', units_per_bulk: Math.max(1, d.units_per_bulk),
-        expiry_date: d.expiry_date || null, preferred_supplier_id: d.preferred_supplier_id || null, opening_qty: Math.max(0, Math.round(d.qty))
+        expiry_date: d.expiry_date || null, preferred_supplier_id: d.preferred_supplier_id || null, opening_qty: Math.max(0, Math.round(d.qty)),
+        ...(hybrid ? { section: d.section } : {})
       }], audit);
       return `Product added${openingNote(requested)}`;
     }
@@ -103,6 +112,7 @@ export default function Products() {
     });
     if ((d.barcode.trim() || null) !== (product.barcode || null)) await rpc('update_product_barcode', { p_product_id: product.id, p_barcode: d.barcode.trim() || null });
     await supabase.from('products').update(extras).eq('id', product.id);
+    if (hybrid && d.section !== productSection(product)) await rpc('kivu_set_product_section', { p_product_ids: [product.id], p_section: d.section });
     return 'Product updated';
   }, { invalidate: ['products', 'stock_adjustments', 'approval_requests'], success: r => r });
 
@@ -114,7 +124,8 @@ export default function Products() {
       name: r.name, price: Math.round(Number(r.price || 0)), cost: Math.round(Number(r.cost || 0)), low_stock: Number(r.low_stock || r.low || 0),
       category: r.category?.trim() || null, barcode: r.barcode || null, base_unit: r.base_unit || 'Piece', bulk_unit: r.bulk_unit || 'Carton',
       units_per_bulk: Math.max(1, Number(r.units_per_bulk || 1)), expiry_date: /^\d{4}-\d{2}-\d{2}$/.test(r.expiry_date || '') ? r.expiry_date : null,
-      preferred_supplier_id: null, opening_qty: Math.max(0, Math.round(Number(r.qty || 0)))
+      preferred_supplier_id: null, opening_qty: Math.max(0, Math.round(Number(r.qty || 0))),
+      ...(hybrid ? { section: (['shop', 'bar'].includes((r.section || '').trim().toLowerCase()) ? r.section.trim().toLowerCase() : 'both') as Section } : {})
     }));
     if (!payload.length) throw new Error('No row has a "name" value.');
     const bad = payload.find(r => !(r.price > 0));
@@ -122,6 +133,14 @@ export default function Products() {
     const { created, requested } = await createProducts(shop.id, payload, audit);
     return `${created} products imported${openingNote(requested)}`;
   }, { invalidate: ['products', 'stock_adjustments', 'approval_requests'], success: r => r });
+
+  // Shop & bar: put every product currently shown (after search and filters) in one section.
+  const moveShown = useAction(async (section: Section) => {
+    const ids = filtered.filter(p => productSection(p) !== section).map(p => p.id);
+    if (!ids.length) return 'Nothing to change';
+    const n = await rpc<number>('kivu_set_product_section', { p_product_ids: ids, p_section: section });
+    return `${n} product${n === 1 ? '' : 's'} moved to ${section === 'both' ? 'both sections' : `the ${SECTION_LABELS[section]} section`}`;
+  }, { invalidate: ['products'], success: r => r });
 
   function openEditor(p: Product | 'new') {
     setDraft(p === 'new' ? emptyDraft : toDraft(p));
@@ -161,6 +180,12 @@ export default function Products() {
               {categories.map(c => <option key={c} value={c}>{c === 'All' ? 'All categories' : c}</option>)}
             </Select>
           )}
+          {hybrid && (
+            <Select aria-label="Section" value={sectionFilter} onChange={e => setSectionFilter(e.target.value as Section | 'all')} className="w-auto">
+              <option value="all">All sections</option><option value="shop">Shop only</option><option value="bar">Bar only</option><option value="both">Both</option>
+            </Select>
+          )}
+          {hybrid && canEdit && filtered.length > 0 && <Button size="sm" onClick={() => setBulkSection('both')}>Set section ({filtered.length})</Button>}
           <Segmented label="Stock status" value={status} onChange={setStatus} options={[{ value: 'all', label: 'All' }, { value: 'low', label: 'Low' }, { value: 'out', label: 'Out' }]} />
         </div>
         {products.isLoading ? <Spinner /> : !filtered.length ? (
@@ -180,7 +205,7 @@ export default function Products() {
                   return (
                     <tr key={p.id} className="hover:bg-zinc-50/70">
                       <td className="td">
-                        <p className="font-medium">{p.name}</p>
+                        <p className="font-medium">{p.name}{hybrid && <Badge tone={productSection(p) === 'bar' ? 'info' : 'neutral'} className="ml-2 align-middle">{productSection(p) === 'both' ? 'Shop & bar' : SECTION_LABELS[productSection(p)]}</Badge>}</p>
                         <p className="text-xs text-zinc-500">{p.barcode ? <span className="font-mono">{p.barcode}</span> : 'No barcode'}{p.expiry_date ? ` · Expires ${formatDate(p.expiry_date)}` : ''}</p>
                       </td>
                       <td className="td text-zinc-600">{p.category || '—'}</td>
@@ -210,6 +235,11 @@ export default function Products() {
       >
         <form id="product-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" className="sm:col-span-2"><Input value={draft.name} onChange={e => set('name', e.target.value)} required autoFocus /></Field>
+          {hybrid && (
+            <Field label="Section" className="sm:col-span-2" hint={SECTION_OPTIONS.find(o => o.value === draft.section)?.hint}>
+              <Segmented label="Section" value={draft.section} onChange={v => set('section', v)} options={SECTION_OPTIONS.map(o => ({ value: o.value, label: o.label }))} />
+            </Field>
+          )}
           <Field label="Category"><Input value={draft.category} onChange={e => set('category', e.target.value)} placeholder="e.g. Drinks" list="product-categories" /></Field>
           <datalist id="product-categories">{categories.filter(c => c !== 'All').map(c => <option key={c} value={c} />)}</datalist>
           <Field label="Barcode">
@@ -235,12 +265,22 @@ export default function Products() {
         </form>
       </Dialog>
 
+      <Dialog open={bulkSection !== null} onClose={() => setBulkSection(null)} title="Set the section of these products"
+        description={`The ${filtered.length} product${filtered.length === 1 ? '' : 's'} shown now (use search and the filters to choose them). Stock does not change.`}
+        footer={<><Button onClick={() => setBulkSection(null)}>Cancel</Button><Button variant="primary" loading={moveShown.isPending} onClick={() => bulkSection && moveShown.mutate(bulkSection, { onSuccess: () => setBulkSection(null) })}>Apply to {filtered.length}</Button></>}>
+        {bulkSection && (
+          <Field label="Section" hint={SECTION_OPTIONS.find(o => o.value === bulkSection)?.hint}>
+            <Segmented label="Section" value={bulkSection} onChange={setBulkSection} options={SECTION_OPTIONS.map(o => ({ value: o.value, label: o.label }))} />
+          </Field>
+        )}
+      </Dialog>
+
       <Dialog open={importOpen} onClose={() => setImportOpen(false)} title="Import products from CSV"
         footer={<><Button onClick={() => setImportOpen(false)}>Cancel</Button><Button variant="primary" loading={importer.isPending} onClick={() => fileRef.current?.click()}>Choose CSV file</Button></>}>
         <div className="space-y-3 text-sm text-zinc-600">
           <p>The first line must name the columns. Supported columns:</p>
-          <p className="rounded-lg bg-zinc-100 p-3 font-mono text-xs">name,price,cost,qty,category,barcode,low_stock,base_unit,bulk_unit,units_per_bulk,expiry_date</p>
-          <p>Only <b>name</b> is required. Amounts are whole Rwandan Francs; dates are YYYY-MM-DD.</p>
+          <p className="rounded-lg bg-zinc-100 p-3 font-mono text-xs">name,price,cost,qty,category,barcode,low_stock,base_unit,bulk_unit,units_per_bulk,expiry_date{hybrid && ',section'}</p>
+          <p>Only <b>name</b> is required. Amounts are whole Rwandan Francs; dates are YYYY-MM-DD.{hybrid && <> <b>section</b> is shop, bar or both (empty means both).</>}</p>
           <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importer.mutate(f, { onSuccess: () => setImportOpen(false) }); }} />
         </div>
       </Dialog>

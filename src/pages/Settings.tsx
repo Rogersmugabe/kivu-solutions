@@ -9,7 +9,7 @@ import { rpc } from '@/lib/supabase';
 import type { BusinessType } from '@/lib/types';
 
 const BUSINESS_TYPES: { value: BusinessType; label: string }[] = [
-  { value: 'retail', label: 'Shop / retail' }, { value: 'bar', label: 'Bar' }, { value: 'restaurant', label: 'Restaurant' }, { value: 'bar_restaurant', label: 'Bar & restaurant' }
+  { value: 'retail', label: 'Shop / retail' }, { value: 'bar', label: 'Bar' }, { value: 'restaurant', label: 'Restaurant' }, { value: 'bar_restaurant', label: 'Bar & restaurant' }, { value: 'shop_bar', label: 'Shop & bar (two sections)' }
 ];
 
 export default function Settings() {
@@ -53,7 +53,7 @@ export default function Settings() {
     <>
       <PageHeader title="Settings" description="Business details printed on receipts, tax and signed-in devices." />
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Business" description="Changing the business type to a bar or restaurant turns on Tables & orders.">
+        <Card title="Business" description="A bar or restaurant gets Tables & orders. Shop & bar adds two sections: each product, staff member and sale is Shop or Bar, with totals for each.">
           <form className="grid gap-4" onSubmit={submit(saveBiz)}>
             <Field label="Business name"><Input value={biz.name} onChange={e => setBiz(b => ({ ...b, name: e.target.value }))} required /></Field>
             <div className="grid gap-4 sm:grid-cols-2">

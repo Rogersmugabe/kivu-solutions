@@ -1,4 +1,4 @@
-import type { BusinessType, PlanKey, Role, Shop } from './types';
+import type { BusinessType, PlanKey, Role, Section, Shop } from './types';
 
 /* ------------------------------------------------------------------ */
 /* Pages and role-based access                                         */
@@ -139,10 +139,12 @@ export function enabledFeatures(shop: Shop | null | undefined, flags: Record<str
   return new Set(planFor(shop?.plan).features.filter(f => flags[f] !== false));
 }
 
-export const isHospitality = (type: BusinessType | null | undefined) => type === 'bar' || type === 'restaurant' || type === 'bar_restaurant';
+export const isHospitality = (type: BusinessType | null | undefined) => type === 'bar' || type === 'restaurant' || type === 'bar_restaurant' || type === 'shop_bar';
+/** A retail shop and a bar run as one business, with two sections (migration 011). */
+export const isShopBar = (type: BusinessType | null | undefined) => type === 'shop_bar';
 
 /** Final page list for a signed-in user: role, plan and business type together. */
-export function visiblePages(role: Role, shop: Shop | null, features: Set<Feature>, isPlatformAdmin: boolean): PageKey[] {
+export function visiblePages(role: Role, shop: Shop | null, features: Set<Feature>, isPlatformAdmin: boolean, section: Section = 'both'): PageKey[] {
   // Subscription ended: the owner only gets Plan & billing and Help (staff cannot sign in at all).
   if (!subscriptionAllowsAccess(shop)) {
     const pages = role === 'owner' ? [...EXPIRED_OWNER_PAGES] : ['help' as PageKey];
@@ -150,6 +152,8 @@ export function visiblePages(role: Role, shop: Shop | null, features: Set<Featur
   }
   const pages = ROLE_PAGES[role].filter(page => {
     if (page === 'tables' && !isHospitality(shop?.business_type)) return false;
+    // Shop & bar: table service is the bar side, so staff who only work in the shop do not get it.
+    if (page === 'tables' && isShopBar(shop?.business_type) && section === 'shop') return false;
     const feature = PAGE_FEATURE[page];
     // Owners still see locked pages (so they can upgrade); staff only see what they can use.
     if (feature && !features.has(feature) && role !== 'owner') return false;

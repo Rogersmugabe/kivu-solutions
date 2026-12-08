@@ -23,6 +23,8 @@ export interface QueuedSale {
   /** Payment parts with references (Mobile Money, Bank, split); when present the sale syncs through record_sale_cart_v61. */
   payments?: { method: string; amount: number; reference?: string }[];
   discount: number;
+  /** Shop & bar businesses: the till's section, sent with the sale when it syncs. */
+  section?: 'shop' | 'bar';
   created_at: string;
   status: 'pending' | 'syncing' | 'failed';
   last_error?: string | null;

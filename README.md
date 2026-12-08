@@ -101,6 +101,9 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
     void / stock-adjustment steps can only be reached through the approval functions.
   - `010_live_shop_updates.sql` — adds the shops table to Supabase Realtime, so a payment or plan
     change unlocks every open app at once (the app also re-checks on a timer).
+  - `011_shop_and_bar.sql` — the "Shop & bar" business type: each product is Shop, Bar or both (one
+    shared stock), every new sale is stamped with its section, and a staff member can be limited to
+    one section (the database refuses sales and bills outside it). **Not run yet.**
 - Migrations 004–010 were run on the live database on 2026-12-08.
 - `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).
 - `supabase/functions/staff-signup` — Edge Function that creates staff logins.

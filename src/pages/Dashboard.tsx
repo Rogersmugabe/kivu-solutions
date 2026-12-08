@@ -8,6 +8,8 @@ import { Badge, Card, EmptyState, PageHeader, Spinner, cx } from '@/components/u
 import { businessDay, daysAgo, formatTime, minuteOfDay, money } from '@/lib/format';
 import { baseUnit, groupReceipts, paymentBreakdown, refundTotals, stockStatus } from '@/lib/sales';
 import type { Sale } from '@/lib/types';
+import { isShopBar } from '@/lib/access';
+import { sectionTotals } from '@/lib/sections';
 
 /** Change against yesterday at the same time of day. Percentages only make sense when both
  *  days are positive; otherwise the plain difference is shown (e.g. profit going from negative). */
@@ -89,7 +91,7 @@ export default function Dashboard() {
       salesToday: sum(todaySales) - retToday.refunds, salesY: sum(ySales) - retY.refunds,
       profitToday: sum(todaySales) - retToday.refunds - (cost(todaySales) - retToday.returnedCost) - expToday,
       profitY: sum(ySales) - retY.refunds - (cost(ySales) - retY.returnedCost) - expY,
-      expToday, expY, receiptsToday, receiptsY, channels, week,
+      expToday, expY, receiptsToday, receiptsY, channels, week, sectionsToday: sectionTotals(todaySales),
       top: [...top.values()].sort((a, b) => b.total - a.total).slice(0, 5),
       recent: groupReceipts(sales.data ?? []).slice(0, 6)
     };
@@ -116,7 +118,9 @@ export default function Dashboard() {
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Sales today" value={money(data.salesToday)} icon={<Coins />} footer={<Delta today={data.salesToday} yesterday={data.salesY} />} />
+        <Kpi label="Sales today" value={money(data.salesToday)} icon={<Coins />} footer={isShopBar(shop.business_type)
+          ? <span className="text-xs text-zinc-500">Shop {money(data.sectionsToday.shop)} · Bar {money(data.sectionsToday.bar)}</span>
+          : <Delta today={data.salesToday} yesterday={data.salesY} />} />
         {hasFeature('reports_plus')
           ? <Kpi label="Net profit today" value={money(data.profitToday)} icon={<TrendingUp />} footer={<Delta today={data.profitToday} yesterday={data.profitY} />} />
           : <Kpi label="Net profit today" value="—" icon={<TrendingUp />} footer={<Link to="/plans" className="text-xs font-medium text-zinc-500 hover:text-zinc-800">Profit reports come with Kivu Control →</Link>} />}

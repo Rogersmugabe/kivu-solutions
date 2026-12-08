@@ -15,6 +15,10 @@ describe('help topics', () => {
     expect(topicsFor('owner', false).map(t => t.id)).not.toContain('tables');
     expect(topicsFor('waiter', true).map(t => t.id)).toContain('tables');
   });
+  it('shows the Shop & bar guide only to Shop & bar businesses', () => {
+    expect(topicsFor('owner', true).map(t => t.id)).not.toContain('shop-bar');
+    expect(topicsFor('cashier', true, true).map(t => t.id)).toContain('shop-bar');
+  });
   it('searches the guide text', () => {
     const hits = searchTopics(HELP_TOPICS, 'blind count');
     expect(hits.map(h => h.topic.id)).toContain('money');

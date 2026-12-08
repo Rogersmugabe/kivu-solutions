@@ -3,6 +3,7 @@ import { addMonths, businessDay, minuteOfDay, money, normalizeRwPhone, parseMone
 import { ROLE_PAGES, employeeRole, enabledFeatures, planFor, roleCan, subscriptionStatus, visiblePages } from './access';
 import { addSalePayments, billPaymentsByReceipt, bulkPrice, cartTotals, groupReceipts, lineTotal, paymentBreakdown, refundFor, refundTotals, returnableQty, unitsInCart } from './sales';
 import { parseCsv } from './csv';
+import { sectionTotals, soldIn, tillSections } from './sections';
 import { shiftTotals } from './shifts';
 import type { Expense, HospitalityPayment, Product, Sale, SalePayment, SaleReturn, Shift, Shop } from './types';
 
@@ -72,6 +73,18 @@ describe('role-based access', () => {
     // Within the 3 days of grace everything still works.
     const grace = shop({ current_period_end: '2020-01-01T00:00:00Z', grace_ends_at: '2999-01-01T00:00:00Z' });
     expect(visiblePages('owner', grace, enabledFeatures(grace), false)).toContain('sell');
+  });
+  it('Shop & bar: sections for products, tills, staff and totals', () => {
+    expect(soldIn({ section: 'both' }, 'bar')).toBe(true);
+    expect(soldIn({ section: 'shop' }, 'bar')).toBe(false);
+    expect(soldIn({ section: null }, 'shop')).toBe(true);
+    expect(tillSections('both')).toEqual(['shop', 'bar']);
+    expect(tillSections('bar')).toEqual(['bar']);
+    const t = sectionTotals([{ section: 'shop', total: 500, status: 'completed' }, { section: 'bar', total: 300, status: 'completed' }, { section: 'bar', total: 999, status: 'voided' }, { section: null, total: 100, status: 'completed' }]);
+    expect(t).toEqual({ shop: 500, bar: 300, other: 100 });
+    const sb = shop({ business_type: 'shop_bar' });
+    expect(visiblePages('cashier', sb, enabledFeatures(sb), false, 'both')).toContain('tables');
+    expect(visiblePages('cashier', sb, enabledFeatures(sb), false, 'shop')).not.toContain('tables');
   });
   it('keeps suppliers, returns and full reports for Kivu Control and up', () => {
     const business = enabledFeatures(shop({ plan: 'business' }));

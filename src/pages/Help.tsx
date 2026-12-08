@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { marked } from 'marked';
 import { BookOpen, Printer } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
-import { isHospitality } from '@/lib/access';
+import { isHospitality, isShopBar } from '@/lib/access';
 import { searchTopics, topicsFor, type HelpTopic } from '@/help/topics';
 import { usePrint } from '@/components/print';
 import { Button, Card, EmptyState, PageHeader, SearchInput, cx } from '@/components/ui';
@@ -22,7 +22,7 @@ function GuideDoc({ topics }: { topics: HelpTopic[] }) {
 export default function Help() {
   const { role, shop } = useShop();
   const print = usePrint();
-  const topics = useMemo(() => topicsFor(role, isHospitality(shop.business_type)), [role, shop.business_type]);
+  const topics = useMemo(() => topicsFor(role, isHospitality(shop.business_type), isShopBar(shop.business_type)), [role, shop.business_type]);
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const articleRef = useRef<HTMLDivElement>(null);

@@ -10,6 +10,7 @@ import team from './en/team.md?raw';
 import tables from './en/tables.md?raw';
 import billingSettings from './en/billing-settings.md?raw';
 import faq from './en/faq.md?raw';
+import shopAndBar from './en/shop-and-bar.md?raw';
 
 export interface HelpTopic {
   id: string;
@@ -19,6 +20,8 @@ export interface HelpTopic {
   roles: Role[];
   /** Only shown to bars and restaurants. */
   hospitality?: boolean;
+  /** Only shown to Shop & bar businesses (two sections). */
+  shopBar?: boolean;
   body: string;
 }
 
@@ -35,12 +38,13 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'money', title: 'Shifts, expenses and suppliers', summary: 'Open and close the drawer, record spending and debts.', roles: ['owner', 'manager', 'cashier'], body: money },
   { id: 'team', title: 'Staff, approvals and reports', summary: 'Invite staff, approve requests and read your numbers.', roles: ['owner', 'manager'], body: team },
   { id: 'tables', title: 'Tables & orders', summary: 'Bills, kitchen queue, settling, recipes and wastage.', roles: ['owner', 'manager', 'cashier', 'waiter', 'kitchen'], hospitality: true, body: tables },
+  { id: 'shop-bar', title: 'Shop & bar sections', summary: 'Shop and bar items, tills, staff and totals for each section.', roles: ['owner', 'manager', 'cashier'], shopBar: true, body: shopAndBar },
   { id: 'billing', title: 'Plan, billing and settings', summary: 'Plans, payment, receipts, tax and devices.', roles: ['owner'], body: billingSettings },
   { id: 'faq', title: 'Troubleshooting', summary: 'Sign-in, sync, printing and other questions.', roles: ALL, body: faq }
 ];
 
-export function topicsFor(role: Role, hospitality: boolean): HelpTopic[] {
-  return HELP_TOPICS.filter(t => (role === 'owner' || t.roles.includes(role)) && (!t.hospitality || hospitality));
+export function topicsFor(role: Role, hospitality: boolean, shopBar = false): HelpTopic[] {
+  return HELP_TOPICS.filter(t => (role === 'owner' || t.roles.includes(role)) && (!t.hospitality || hospitality) && (!t.shopBar || shopBar));
 }
 
 /** Case-insensitive search over titles and text; returns topics with a short matching excerpt. */

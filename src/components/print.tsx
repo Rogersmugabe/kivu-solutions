@@ -71,6 +71,8 @@ export function Receipt({ shop, rows, bills }: { shop: Shop; rows: Sale[]; bills
       <Row left="Receipt" right={first?.receipt_no || '—'} />
       <Row left="Date" right={formatDateTime(first?.created_at)} />
       <Row left="Served by" right={first?.employee_name || '—'} />
+      {/* Shop & bar businesses: which section(s) sold the items (migration 011). */}
+      {rows.some(r => r.section) && <Row left="Section" right={[...new Set(rows.map(r => r.section).filter(Boolean))].map(x => (x === 'bar' ? 'Bar' : 'Shop')).join(' & ')} />}
       {live.length === 0 && <div className="mt-1 text-center font-bold">*** VOIDED ***</div>}
       <Line />
       {lines.map(r => (

@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus, Send, Receipt as ReceiptIcon, ChefHat, Trash2, Gift, BookOpen, UtensilsCrossed, Check } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
 import { useAction, useProducts, useTabItems, useTables, useTabs } from '@/data/hooks';
+import { isShopBar } from '@/lib/access';
+import { soldIn } from '@/lib/sections';
 import { useFeedback } from '@/components/feedback';
 import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Select, Spinner, Stat, cx } from '@/components/ui';
 import { formatTime, money } from '@/lib/format';
@@ -19,6 +21,9 @@ export default function Tables() {
   const tabs = useTabs();
   const items = useTabItems();
   const products = useProducts();
+  const hybrid = isShopBar(shop.business_type);
+  // Shop & bar: tables sell bar items and items sold in both, not shop-only ones.
+  const menuItems = (products.data ?? []).filter(p => !hybrid || soldIn(p, 'bar'));
   const isManager = role === 'owner' || role === 'manager';
   const canTakeOrders = role !== 'kitchen';
   const canSettle = role === 'owner' || role === 'manager' || role === 'cashier';
@@ -72,7 +77,8 @@ export default function Tables() {
     const due = tabTotal(currentItems);
     const paid = payments.reduce((a, p) => a + p.amount, 0);
     if (paid !== due) throw new Error(`Payments (${money(paid)}) must equal the bill (${money(due)}).`);
-    await rpc('hospitality_close_tab', { p_tab_id: current.id, p_payments: payments.filter(p => p.amount > 0) });
+    // Shop & bar: table bills are Bar sales (migration 011).
+    await rpc('hospitality_close_tab', { p_tab_id: current.id, p_payments: payments.filter(p => p.amount > 0) }, { section: hybrid ? 'bar' : undefined });
   }, { invalidate: inv, success: 'Bill closed and recorded as a sale' });
   const recordWaste = useAction(async () => { if (!waste.productId || !(waste.qty > 0) || !waste.reason.trim()) throw new Error('Choose the item, quantity and reason.'); await rpc('hospitality_record_wastage', { p_product_id: waste.productId, p_qty: waste.qty, p_reason: waste.reason.trim() }); }, { invalidate: ['products', 'hospitality_wastage'], success: 'Wastage recorded and stock reduced' });
   const saveRecipe = useAction(async () => { if (!recipe.menuId) throw new Error('Choose the menu item.'); await rpc('hospitality_replace_recipe', { p_menu_product_id: recipe.menuId, p_components: recipe.parts.filter(p => p.ingredient_product_id && p.qty_per_unit > 0) }); }, { invalidate: ['recipe_components'], success: 'Recipe saved' });
@@ -170,7 +176,7 @@ export default function Tables() {
             )}
             {canTakeOrders && (
               <form className="grid gap-3 rounded-xl bg-zinc-50 p-4 sm:grid-cols-[minmax(0,2fr)_80px_minmax(0,1fr)_auto] sm:items-end" onSubmit={(e: FormEvent) => { e.preventDefault(); addItem.mutate(undefined as never, { onSuccess: () => setLine(l => ({ ...l, qty: 1, note: '', complimentary: false })) }); }}>
-                <Field label="Item"><Select value={line.productId} onChange={e => setLine(l => ({ ...l, productId: e.target.value }))} required><option value="">Choose…</option>{(products.data ?? []).map(p => <option key={p.id} value={p.id}>{p.name} — {money(p.price)}</option>)}</Select></Field>
+                <Field label="Item"><Select value={line.productId} onChange={e => setLine(l => ({ ...l, productId: e.target.value }))} required><option value="">Choose…</option>{menuItems.map(p => <option key={p.id} value={p.id}>{p.name} — {money(p.price)}</option>)}</Select></Field>
                 <Field label="Qty"><Input type="number" min={1} value={line.qty} onChange={e => setLine(l => ({ ...l, qty: Math.max(1, Number(e.target.value) || 1) }))} /></Field>
                 <Field label="Note"><Input value={line.note} onChange={e => setLine(l => ({ ...l, note: e.target.value }))} placeholder="No ice, well done…" /></Field>
                 <Button variant="primary" type="submit" icon={<Plus />} loading={addItem.isPending}>Add</Button>

@@ -8,7 +8,7 @@ import { businessDay, daysAgo, formatDateTime, money } from '@/lib/format';
 import { paymentBreakdown, refundTotals } from '@/lib/sales';
 import { downloadCsv } from '@/lib/csv';
 import type { Sale } from '@/lib/types';
-import { FEATURE_MIN_PLAN } from '@/lib/access';
+import { FEATURE_MIN_PLAN, isShopBar } from '@/lib/access';
 
 type Period = '1' | '7' | '30' | '90';
 
@@ -16,6 +16,7 @@ export default function Reports() {
   const { shop, hasFeature, can } = useShop();
   // Profit, history beyond 30 days and the accountant export are Kivu Control and up (migration 008).
   const full = hasFeature('reports_plus');
+  const hybrid = isShopBar(shop.business_type);
   const [period, setPeriod] = useState<Period>('30');
   const days = Number(period);
   const sales = useSales(days);
@@ -55,6 +56,15 @@ export default function Reports() {
       staff.set(who, st);
     }
 
+    // Shop & bar businesses (migration 011): each section's takings; a refund counts against the
+    // section of the sale it refunds.
+    const sectionOf = new Map((sales.data ?? []).map(x => [x.id, x.section || 'other']));
+    const sections: Record<'shop' | 'bar' | 'other', { revenue: number; cost: number; receipts: Set<string> }> = {
+      shop: { revenue: 0, cost: 0, receipts: new Set() }, bar: { revenue: 0, cost: 0, receipts: new Set() }, other: { revenue: 0, cost: 0, receipts: new Set() }
+    };
+    for (const x of s) { const k = x.section || 'other'; sections[k].revenue += Number(x.total || 0); sections[k].cost += Number(x.cost || 0); sections[k].receipts.add(x.receipt_no || x.id); }
+    for (const x of ret) { const k = (sectionOf.get(x.sale_id) || 'other') as 'shop' | 'bar' | 'other'; sections[k].revenue -= Number(x.refund_amount || 0); sections[k].cost -= Number(x.returned_cost || 0); }
+
     const buckets = days <= 30 ? days : 13;
     const chart = days === 1 ? [] : Array.from({ length: buckets }, (_, i) => {
       if (days <= 30) {
@@ -66,7 +76,7 @@ export default function Reports() {
     });
 
     return {
-      s, ret, refund, grossSales, revenue, cogs, gross: revenue - cogs, exp, net: revenue - cogs - exp, receipts, discounts, pay, chart,
+      sections, s, ret, refund, grossSales, revenue, cogs, gross: revenue - cogs, exp, net: revenue - cogs - exp, receipts, discounts, pay, chart,
       margin: revenue ? Math.round(((revenue - cogs) / revenue) * 100) : 0,
       basket: receipts ? Math.round(revenue / receipts) : 0,
       products: [...products.values()].sort((a, b) => b.revenue - a.revenue),
@@ -123,6 +133,28 @@ export default function Reports() {
           <Stat label="Profit" value="—" hint={`Needs ${FEATURE_MIN_PLAN.reports_plus}`} />
         </>}
       </div>
+
+      {hybrid && (
+        <Card title="Shop and bar" description="Each section's sales after refunds" className="mt-4" bodyClassName="p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px]">
+              <thead><tr><th className="th">Section</th><th className="th text-right">Receipts</th><th className="th text-right">Sales</th>{full && <th className="th text-right">Gross profit</th>}<th className="th text-right">Share</th></tr></thead>
+              <tbody>{(['shop', 'bar', 'other'] as const).filter(k => k !== 'other' || r.sections.other.receipts.size > 0).map(k => {
+                const x = r.sections[k];
+                return (
+                  <tr key={k}>
+                    <td className="td font-medium">{k === 'shop' ? 'Shop' : k === 'bar' ? 'Bar' : 'Before sections'}</td>
+                    <td className="td text-right tabular">{x.receipts.size}</td>
+                    <td className="td text-right font-semibold tabular">{money(x.revenue)}</td>
+                    {full && <td className={`td text-right tabular ${x.revenue - x.cost < 0 ? 'text-red-600' : ''}`}>{money(x.revenue - x.cost)}</td>}
+                    <td className="td text-right tabular text-zinc-600">{r.revenue ? Math.round((x.revenue / r.revenue) * 100) : 0}%</td>
+                  </tr>
+                );
+              })}</tbody>
+            </table>
+          </div>
+        </Card>
+      )}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card title="Sales over time" className="lg:col-span-2">

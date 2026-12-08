@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { enabledFeatures, planFor, roleCan, subscriptionAllowsAccess, subscriptionStatus, visiblePages, type Action, type Feature, type PageKey } from '@/lib/access';
 import { watchShop } from '@/lib/liveShop';
 import { useFeedback } from '@/components/feedback';
-import type { Profile, Role, Shop } from '@/lib/types';
+import type { Profile, Role, Section, Shop } from '@/lib/types';
 
 type AuthState =
   | { status: 'loading' }
@@ -21,6 +21,8 @@ interface AuthContextValue {
   role: Role | null;
   isPlatformAdmin: boolean;
   features: Set<Feature>;
+  /** Shop & bar businesses: the section this person works in ('both' for owners and staff not limited). */
+  mySection: Section;
   pages: PageKey[];
   can: (action: Action) => boolean;
   hasFeature: (feature: Feature) => boolean;
@@ -61,6 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [shop, setShop] = useState<Shop | null>(null);
   const [flags, setFlags] = useState<Record<string, boolean>>({});
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  const [mySection, setMySection] = useState<Section>('both');
   const loadedFor = useRef<string | null>(null);
   const lastAccess = useRef('');
   /** Bumped when the subscription dates alone change what is allowed (a plan ending while open). */
@@ -85,10 +88,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (p.role !== 'owner') {
         if (!subscriptionAllowsAccess(sh)) throw new Error('This business subscription has ended. Ask the owner to renew Kivu.');
         if (!enabledFeatures(sh, f).has('staff')) throw new Error('Staff accounts need the Kivu Business plan or higher. Ask the owner to upgrade.');
-        const { data: emp, error: empErr } = await supabase.from('employees').select('active').eq('shop_id', p.shop_id).eq('user_id', s.user.id).maybeSingle();
+        // select('*'): the section column only exists after migration 011.
+        const { data: emp, error: empErr } = await supabase.from('employees').select('*').eq('shop_id', p.shop_id).eq('user_id', s.user.id).maybeSingle();
         if (empErr) throw empErr;
         if (!emp || emp.active === false) throw new Error('This staff account has been disabled. Ask the owner or a manager to reactivate it.');
-      }
+        setMySection(emp.section === 'shop' || emp.section === 'bar' ? emp.section : 'both');
+      } else setMySection('both');
 
       const admin = await supabase.rpc('is_duka_admin');
       setIsPlatformAdmin(!admin.error && admin.data === true);
@@ -142,6 +147,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const f: Record<string, boolean> = {};
       for (const r of flagRows) f[r.feature_key] = !!r.enabled;
       setFlags(prev => (JSON.stringify(prev) === JSON.stringify(f) ? prev : f));
+    }
+    // Staff: the owner may have moved them to another section (Shop & bar).
+    if (profile.role !== 'owner') {
+      const emp = await supabase.from('employees').select('*').eq('shop_id', profile.shop_id).eq('user_id', profile.id).maybeSingle();
+      const sec = emp.data?.section;
+      if (!emp.error) setMySection(sec === 'shop' || sec === 'bar' ? sec : 'both');
     }
   }, [profile]);
 
@@ -206,15 +217,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const role = profile?.role ?? null;
     const features = enabledFeatures(shop, flags);
     return {
-      state, session, profile, shop, role, isPlatformAdmin, features,
-      pages: role ? visiblePages(role, shop, features, isPlatformAdmin) : [],
+      state, session, profile, shop, role, isPlatformAdmin, features, mySection,
+      pages: role ? visiblePages(role, shop, features, isPlatformAdmin, mySection) : [],
       can: (action: Action) => roleCan(role ?? undefined, action),
       hasFeature: (feature: Feature) => features.has(feature),
       reloadShop, signOut
     };
     // clock: re-evaluate the subscription dates as time passes (a plan ending while the app is open).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, session, profile, shop, flags, isPlatformAdmin, reloadShop, signOut, clock]);
+  }, [state, session, profile, shop, flags, isPlatformAdmin, mySection, reloadShop, signOut, clock]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

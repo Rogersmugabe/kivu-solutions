@@ -5,9 +5,10 @@ import { useAction, useEmployees, useStaffInvites } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
 import { Badge, Button, Card, Dialog, EmptyState, Field, Input, Notice, PageHeader, Select, Spinner } from '@/components/ui';
 import { formatDate, isValidRwPhone, normalizeRwPhone } from '@/lib/format';
-import { INVITABLE_ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS, employeeRole, isHospitality, planFor } from '@/lib/access';
+import { INVITABLE_ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS, employeeRole, isHospitality, isShopBar, planFor } from '@/lib/access';
+import { SECTION_LABELS } from '@/lib/sections';
 import { rpc } from '@/lib/supabase';
-import type { Employee, Role } from '@/lib/types';
+import type { Employee, Role, Section } from '@/lib/types';
 
 /** Copies text; falls back to a hidden textarea where the Clipboard API is blocked (older phones, some webviews). */
 async function copyText(text: string): Promise<boolean> {
@@ -60,6 +61,13 @@ export default function Staff() {
   const setActive = useAction(async ({ emp, active }: { emp: Employee; active: boolean }) => rpc('set_employee_active', { p_employee_id: emp.id, p_active: active }),
     { invalidate: ['employees'], success: 'Staff access updated' });
 
+  // Shop & bar: where each person works (migration 011). The database keeps them to it.
+  const hybrid = isShopBar(shop.business_type);
+  const setSection = useAction(async ({ emp, section }: { emp: Employee; section: Section }) => {
+    await rpc('kivu_set_staff_section', { p_employee_id: emp.id, p_section: section });
+    return section === 'both' ? `${emp.name} works in both sections` : `${emp.name} works in the ${SECTION_LABELS[section]} section only`;
+  }, { invalidate: ['employees'], success: r => r });
+
   function submit(e: FormEvent) {
     e.preventDefault();
     invite.mutate(undefined as never, { onSuccess: r => { setOpen(false); setCreated(r); } });
@@ -111,13 +119,23 @@ export default function Staff() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[620px]">
-              <thead><tr><th className="th">Name</th><th className="th">Role</th><th className="th">Phone</th><th className="th">Access</th><th className="th" /></tr></thead>
+              <thead><tr><th className="th">Name</th><th className="th">Role</th><th className="th">Phone</th>{hybrid && <th className="th">Works in</th>}<th className="th">Access</th><th className="th" /></tr></thead>
               <tbody>
                 {(employees.data ?? []).map(emp => (
                   <tr key={emp.id}>
                     <td className="td font-medium">{emp.name}</td>
                     <td className="td">{ROLE_LABELS[employeeRole(emp.role)]}</td>
                     <td className="td text-zinc-600">{emp.phone || '—'}</td>
+                    {hybrid && (
+                      <td className="td">
+                        {can('manage_staff') && emp.role !== 'owner' && emp.user_id !== session.user.id ? (
+                          <Select aria-label={`Section for ${emp.name}`} value={emp.section || 'both'} disabled={setSection.isPending} className="h-8 w-auto py-0 text-[13px]"
+                            onChange={e => setSection.mutate({ emp, section: e.target.value as Section })}>
+                            <option value="both">Shop & bar</option><option value="shop">Shop only</option><option value="bar">Bar only</option>
+                          </Select>
+                        ) : (emp.section === 'shop' || emp.section === 'bar' ? `${SECTION_LABELS[emp.section]} only` : 'Shop & bar')}
+                      </td>
+                    )}
                     <td className="td">{emp.active ? <Badge tone="good">Active</Badge> : <Badge>Disabled</Badge>}</td>
                     <td className="td text-right">
                       {can('manage_staff') && emp.user_id !== session.user.id && emp.role !== 'owner' && (

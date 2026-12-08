@@ -2,7 +2,9 @@
 // some shops/versions only, so code must tolerate them being absent.
 
 export type Role = 'owner' | 'manager' | 'cashier' | 'stock_clerk' | 'waiter' | 'kitchen';
-export type BusinessType = 'retail' | 'bar' | 'restaurant' | 'bar_restaurant';
+export type BusinessType = 'retail' | 'bar' | 'restaurant' | 'bar_restaurant' | 'shop_bar';
+/** Sections of a "Shop & bar" business (migration 011). 'both': a product sold in either, or staff working in either. */
+export type Section = 'shop' | 'bar' | 'both';
 export type PlanKey = 'basic' | 'one_time' | 'business' | 'control' | 'pro';
 
 export interface Shop {
@@ -30,7 +32,7 @@ export interface Shop {
 export interface Profile { id: string; shop_id: string; role: Role; full_name?: string | null }
 
 /** employees.role holds a display label ('Cashier', 'Stock Clerk'…); use employeeRole() for the key. */
-export interface Employee { id: string; shop_id: string; user_id: string | null; name: string; phone?: string | null; role: string; active: boolean }
+export interface Employee { id: string; shop_id: string; user_id: string | null; name: string; phone?: string | null; role: string; active: boolean; section?: Section | null }
 
 export interface StaffInvite { id: string; employee_name: string; phone: string; role: Role; code: string; expires_at: string; used_at?: string | null; created_at: string }
 
@@ -50,6 +52,8 @@ export interface Product {
   preferred_supplier_id?: string | null;
   expiry_date?: string | null;
   expiry_reminder_days?: number | null;
+  /** Shop & bar businesses: which section sells it (migration 011). */
+  section?: Section | null;
 }
 
 export interface Sale {
@@ -76,6 +80,8 @@ export interface Sale {
   client_ref?: string | null;
   /** Mobile Money / bank transaction reference(s), e.g. "MoMo 1234567890" (migration 004). */
   payment_ref?: string | null;
+  /** Shop & bar businesses: the section that made the sale (migration 011); null elsewhere. */
+  section?: 'shop' | 'bar' | null;
 }
 
 /** A customer return of (part of) a sale line, with its refund (migration 004). */

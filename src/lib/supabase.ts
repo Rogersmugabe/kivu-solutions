@@ -15,9 +15,15 @@ export function friendlyError(error: unknown): string {
   return msg;
 }
 
-/** Calls a database function and throws a readable error on failure. */
-export async function rpc<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.rpc(fn, args);
+/** Shop & bar businesses: the request header that tells the database which section a sale is
+ *  made in (read by the kivu_sale_section trigger, migration 011). */
+export const SECTION_HEADER = 'x-kivu-section';
+
+/** Calls a database function and throws a readable error on failure. `section` marks sales made
+ *  by this call as Shop or Bar sales in a Shop & bar business. */
+export async function rpc<T = unknown>(fn: string, args?: Record<string, unknown>, opts: { section?: 'shop' | 'bar' } = {}): Promise<T> {
+  const call = supabase.rpc(fn, args);
+  const { data, error } = await (opts.section ? call.setHeader(SECTION_HEADER, opts.section) : call);
   if (error) throw Object.assign(new Error(friendlyError(error)), { cause: error, code: error.code });
   return data as T;
 }

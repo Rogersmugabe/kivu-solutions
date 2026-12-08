@@ -15,6 +15,11 @@ const mockPlan = params.get('plan') || 'control';
 const mockAdmin = params.get('admin') === '1';
 /** &sub=expired (month and grace over), trial-over (free trial ended) or grace (payment late). */
 const mockSub = params.get('sub');
+/** &type=shop_bar: Shop & bar business (migration 011). &section=shop|bar limits the signed-in staff member to one section. */
+const mockSection = params.get('section');
+const shopBar = businessType === 'shop_bar';
+/** The x-kivu-section header of the request being answered. */
+let reqSection: string | null = null;
 const need004 = new Set(['record_sale_cart_v61', 'kivu_open_shift', 'kivu_create_products', 'kivu_record_sale_return']);
 const now = Date.now(), H = 3_600_000, D = 24 * H;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -36,7 +41,7 @@ const db: Record<string, Record<string, unknown>[]> = {
     { id: 'e2', shop_id: shopId, user_id: 'u-mgr', name: 'Grace Manager', phone: '+250788777888', role: 'Manager', active: true },
     { id: 'e4', shop_id: shopId, user_id: 'u-clerk', name: 'Jean Stock', phone: '+250788444333', role: 'Stock Clerk', active: false },
     // The signed-in demo user (staff roles must have an active employee row to sign in).
-    { id: 'e3', shop_id: shopId, user_id: uid, name: 'Demo user', phone: '+250788111000', role: ({ manager: 'Manager', cashier: 'Cashier', stock_clerk: 'Stock Clerk', waiter: 'Waiter', kitchen: 'Kitchen' } as Record<string, string>)[role] ?? 'Owner', active: true }
+    { id: 'e3', shop_id: shopId, user_id: uid, name: 'Demo user', phone: '+250788111000', role: ({ manager: 'Manager', cashier: 'Cashier', stock_clerk: 'Stock Clerk', waiter: 'Waiter', kitchen: 'Kitchen' } as Record<string, string>)[role] ?? 'Owner', active: true, section: mockSection === 'shop' || mockSection === 'bar' ? mockSection : 'both' }
   ],
   staff_invites: [{ id: 'i1', shop_id: shopId, employee_name: 'New Hire', phone: '+250788123123', role: 'cashier', code: 'KV7M9X', expires_at: iso(now + 10 * D), created_at: iso(now - D) }],
   products: [
@@ -76,12 +81,15 @@ const db: Record<string, Record<string, unknown>[]> = {
   subscription_payments: [{ id: 'pay0', shop_id: shopId, plan: 'control', months: 1, amount: 10000, status: 'confirmed', payment_method: 'Mobile Money', provider: 'mtn_momo', covered_from: iso(now - 10 * D).slice(0, 10), covered_to: iso(now + 20 * D).slice(0, 10), created_at: iso(now - 10 * D) }]
 };
 
+// Shop & bar sample: groceries in the shop, beer and kitchen items at the bar, the rest in both.
+const SAMPLE_SECTIONS: Record<string, string> = { 'p-004': 'shop', 'p-005': 'shop', 'p-001': 'bar', 'p-006': 'bar', 'p-007': 'bar' };
+for (const p of db.products as { id: string; section?: string }[]) p.section = shopBar ? SAMPLE_SECTIONS[p.id] ?? 'both' : 'both';
 const pays = ['Cash', 'Mobile Money', 'Cash', 'Bank', 'Split (Cash 1000, MoMo 800)'];
 let receipt = 1000;
 for (let d = 0; d < 14; d++) for (let k = 0; k < 3 + (d % 4); k++) {
   const p = db.products[(d + k) % db.products.length] as { id: string; name: string; price: number; cost: number };
   const qty = 1 + ((d + k) % 3);
-  db.sales.push({ id: `s-${d}-${k}`, shop_id: shopId, receipt_no: `KV-${++receipt}`, product_id: p.id, product_name: p.name, qty, entered_qty: qty, sold_unit: 'Piece', total: qty * p.price, cost: qty * p.cost, discount: 0, payment: pays[(d + k) % pays.length], status: d === 2 && k === 0 ? 'voided' : 'completed', void_reason: d === 2 && k === 0 ? 'Customer changed mind' : null, created_at: iso(now - d * D - k * 2 * H - 30 * 60_000), user_id: uid, employee_name: 'Aline Uwase', shift_id: d === 0 ? 'sh1' : null });
+  db.sales.push({ id: `s-${d}-${k}`, shop_id: shopId, receipt_no: `KV-${++receipt}`, product_id: p.id, product_name: p.name, qty, entered_qty: qty, sold_unit: 'Piece', total: qty * p.price, cost: qty * p.cost, discount: 0, payment: pays[(d + k) % pays.length], section: shopBar ? (SAMPLE_SECTIONS[p.id] ?? (k % 2 ? 'bar' : 'shop')) : null, status: d === 2 && k === 0 ? 'voided' : 'completed', void_reason: d === 2 && k === 0 ? 'Customer changed mind' : null, created_at: iso(now - d * D - k * 2 * H - 30 * 60_000), user_id: uid, employee_name: 'Aline Uwase', shift_id: d === 0 ? 'sh1' : null });
 }
 
 export const mockCalls: { kind: string; name: string; body?: unknown }[] = [];
@@ -172,12 +180,35 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
   },
   record_sale_cart_v48: body => {
     const no = `KV-${++receipt}`;
-    for (const it of body.p_items as { product_id: string; entered_qty: number; line_total: number }[]) {
-      const p = db.products.find(x => x.id === it.product_id) as { name: string; qty: number } | undefined;
+    const items = body.p_items as { product_id: string; entered_qty: number; line_total: number }[];
+    // Same rule as the kivu_sale_section trigger (migration 011), checked before anything changes.
+    const staff = String((db.employees.find(e => e.user_id === uid) as { section?: string } | undefined)?.section || 'both');
+    const sectionFor = (p?: { section?: string }) => {
+      if (!shopBar) return null;
+      const ps = p?.section;
+      return ps === 'shop' || ps === 'bar' ? ps : staff !== 'both' ? staff : reqSection === 'bar' || reqSection === 'shop' ? reqSection : 'shop';
+    };
+    for (const it of items) {
+      const p = db.products.find(x => x.id === it.product_id) as { name: string; section?: string } | undefined;
+      const sec = sectionFor(p);
+      if (shopBar && staff !== 'both' && sec !== staff) throw new Error(`${p?.name ?? 'This item'} is sold in the ${sec === 'bar' ? 'Bar' : 'Shop'} section. You work in the ${staff === 'bar' ? 'Bar' : 'Shop'} section only.`);
+    }
+    for (const it of items) {
+      const p = db.products.find(x => x.id === it.product_id) as { name: string; qty: number; section?: string } | undefined;
       if (p) p.qty -= it.entered_qty;
-      db.sales.unshift({ id: `new-${no}-${it.product_id}`, shop_id: shopId, receipt_no: no, product_id: it.product_id, product_name: p?.name ?? 'Item', qty: it.entered_qty, entered_qty: it.entered_qty, total: it.line_total, cost: 0, payment: body.p_payment, status: 'completed', created_at: new Date().toISOString(), employee_name: 'Demo user', user_id: uid, shift_id: 'sh1' });
+      db.sales.unshift({ id: `new-${no}-${it.product_id}`, shop_id: shopId, receipt_no: no, product_id: it.product_id, product_name: p?.name ?? 'Item', qty: it.entered_qty, entered_qty: it.entered_qty, total: it.line_total, cost: 0, payment: body.p_payment, section: sectionFor(p), status: 'completed', created_at: new Date().toISOString(), employee_name: 'Demo user', user_id: uid, shift_id: 'sh1' });
     }
     return no;
+  },
+  kivu_set_product_section: body => {
+    let n = 0;
+    for (const p of db.products as { id: string; section?: string }[]) if ((body.p_product_ids as string[]).includes(p.id) && p.section !== body.p_section) { p.section = String(body.p_section); n++; }
+    return n;
+  },
+  kivu_set_staff_section: body => {
+    const e = db.employees.find(x => x.id === body.p_employee_id) as { section?: string } | undefined;
+    if (e) e.section = String(body.p_section);
+    return null;
   }
 };
 
@@ -250,6 +281,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     // Lets the UI's error path be tested: an invite for a name containing "fail" is refused.
     if (name === 'create_staff_invite' && /fail/i.test(String(body.p_employee_name))) return json({ code: '42883', message: 'function gen_random_bytes(integer) does not exist', details: null, hint: 'No function matches the given name and argument types.' }, 404);
     if (oldDb && need004.has(name)) return json({ code: 'PGRST202', message: `Could not find the function public.${name}`, details: null, hint: null }, 404);
+    reqSection = new Headers(init?.headers).get('x-kivu-section');
     try { return json(rpcAnswers[name]?.(body) ?? null); } catch (e) { return json({ code: 'P0001', message: (e as Error).message, details: null, hint: null }, 400); }
   }
   const table = url.pathname.replace('/rest/v1/', '');

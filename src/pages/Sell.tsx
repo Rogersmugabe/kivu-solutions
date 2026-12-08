@@ -7,12 +7,14 @@ import { useDbIntegrity, useMyOpenShift, useProducts } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
 import { Receipt, usePrint } from '@/components/print';
 import { BarcodeScannerButton } from '@/components/BarcodeScanner';
-import { Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, SearchInput, Spinner, cx } from '@/components/ui';
+import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, SearchInput, Segmented, Spinner, cx } from '@/components/ui';
 import { formatAmount, money } from '@/lib/format';
 import { baseQty, baseUnit, bulkUnit, cartTotals, lineTotal, stockStatus, unitPrice, unitsInCart, unitsPerBulk, addSalePayments, type BillPayments, type CartLine, type PaymentMethod, type PaymentPart } from '@/lib/sales';
 import { loadCatalogue, newClientRef, offlineQueue, saveCatalogue, useOnlineStatus, useQueuedSales } from '@/lib/offline';
 import { isMissingFunction, rpc, rows, supabase } from '@/lib/supabase';
 import type { Product, Sale } from '@/lib/types';
+import { isShopBar } from '@/lib/access';
+import { SECTION_LABELS, soldIn, tillSections } from '@/lib/sections';
 
 interface ParkedSale { id: string; note: string; lines: CartLine[]; discount: number; savedAt: string }
 const parkedKey = (shopId: string) => `kivu.parked.${shopId}`;
@@ -27,7 +29,7 @@ const PAY_OPTIONS: { value: PaymentMethod; label: string; icon: typeof Banknote 
 ];
 
 export default function Sell() {
-  const { shop, session, role, hasFeature } = useShop();
+  const { shop, session, role, hasFeature, mySection } = useShop();
   const online = useOnlineStatus();
   const qc = useQueryClient();
   const { toast, prompt, confirm } = useFeedback();
@@ -38,7 +40,16 @@ export default function Sell() {
 
   // Keep selling offline with the last loaded catalogue.
   useEffect(() => { if (productsQuery.data) saveCatalogue(shop.id, productsQuery.data); }, [productsQuery.data, shop.id]);
-  const products: Product[] = productsQuery.data ?? loadCatalogue<Product>(shop.id);
+  const catalogue: Product[] = productsQuery.data ?? loadCatalogue<Product>(shop.id);
+
+  // Shop & bar: the till sells for one section at a time (staff limited to a section stay in it).
+  const hybrid = isShopBar(shop.business_type);
+  const tills = tillSections(mySection);
+  const tillKey = `kivu_till_section_${shop.id}`;
+  const [tillChoice, setTillChoice] = useState<'shop' | 'bar'>(() => { try { return localStorage.getItem(tillKey) === 'bar' ? 'bar' : 'shop'; } catch { return 'shop'; } });
+  const till: 'shop' | 'bar' = tills.includes(tillChoice) ? tillChoice : tills[0];
+  const section = hybrid ? till : undefined;
+  const products = useMemo(() => (hybrid ? catalogue.filter(p => soldIn(p, till)) : catalogue), [catalogue, hybrid, till]);
   const [offlineSold, setOfflineSold] = useState<Record<string, number>>({});
   const available = (p: Product) => Number(p.qty || 0) - (offlineSold[p.id] || 0);
   const byId = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
@@ -87,6 +98,14 @@ export default function Sell() {
   const needsBankRef = storesRefs && (method === 'Bank' || (method === 'Split' && split.bank > 0));
   // Cashiers on plans with shifts sell only inside their own open shift (the database enforces it too, migration 005).
   const needsShift = hasFeature('shifts') && role === 'cashier' && !myShift.isLoading && !myShift.data;
+
+  function switchTill(next: 'shop' | 'bar') {
+    if (next === till) return;
+    if (lines.length) { toast('warning', 'Finish or park this sale first', `Then switch to the ${SECTION_LABELS[next]} till.`); return; }
+    setTillChoice(next);
+    setCategory('All');
+    try { localStorage.setItem(tillKey, next); } catch { /* storage unavailable */ }
+  }
 
   function add(p: Product, mode: CartLine['unit_mode'] = 'base') {
     const step = mode === 'bulk' ? unitsPerBulk(p) : 1;
@@ -176,7 +195,7 @@ export default function Sell() {
     setBusy(true);
     try {
       if (!navigator.onLine) {
-        await offlineQueue.add({ client_ref: clientRef, shop_id: shop.id, user_id: session.user.id, items, payment, discount: totals.discount, ...(parts.length ? { payments: parts } : {}) });
+        await offlineQueue.add({ client_ref: clientRef, shop_id: shop.id, user_id: session.user.id, items, payment, discount: totals.discount, ...(parts.length ? { payments: parts } : {}), ...(section ? { section } : {}) });
         setOfflineSold(s => { const n = { ...s }; for (const l of lines) { const p = byId.get(l.product_id)!; n[p.id] = (n[p.id] || 0) + baseQty(p, l); } return n; });
         clearCart();
         toast('info', 'Saved on this device', 'No internet. The sale will sync automatically when you are back online.');
@@ -184,7 +203,7 @@ export default function Sell() {
       }
       const receiptNo = parts.length
         ? await recordWithParts(items, parts, payment, totals.discount, clientRef)
-        : await rpc<string>('record_sale_cart_v48', { p_items: items, p_payment: payment, p_discount: totals.discount, p_customer_id: null, p_customer_name: null, p_client_ref: clientRef });
+        : await rpc<string>('record_sale_cart_v48', { p_items: items, p_payment: payment, p_discount: totals.discount, p_customer_id: null, p_customer_name: null, p_client_ref: clientRef }, { section });
       const saleRows = await rows<Sale>(supabase.from('sales').select('*').eq('shop_id', shop.id).eq('receipt_no', receiptNo).order('created_at'));
       clearCart();
       setReceiptBills(method === 'Split' ? addSalePayments(new Map(), parts.map(p => ({ ...p, receipt_no: receiptNo }))) : undefined);
@@ -205,13 +224,13 @@ export default function Sell() {
    *  references cannot be stored: the sale is still recorded the old way and the cashier is told. */
   async function recordWithParts(items: unknown[], parts: PaymentPart[], payment: string, discount: number, clientRef: string): Promise<string> {
     if (storesRefs) try {
-      return await rpc<string>('record_sale_cart_v61', { p_items: items, p_payments: parts, p_discount: discount, p_client_ref: clientRef });
+      return await rpc<string>('record_sale_cart_v61', { p_items: items, p_payments: parts, p_discount: discount, p_client_ref: clientRef }, { section });
     } catch (err) {
       if (!isMissingFunction(err)) throw err;
       toast('warning', 'Payment reference not saved', 'The database cannot store references yet. The sale was recorded without it.');
     }
-    if (parts.length > 1) return rpc<string>('record_sale_cart_v60', { p_items: items, p_payments: parts.map(({ method, amount }) => ({ method, amount })), p_discount: discount, p_client_ref: clientRef });
-    return rpc<string>('record_sale_cart_v48', { p_items: items, p_payment: payment, p_discount: discount, p_customer_id: null, p_customer_name: null, p_client_ref: clientRef });
+    if (parts.length > 1) return rpc<string>('record_sale_cart_v60', { p_items: items, p_payments: parts.map(({ method, amount }) => ({ method, amount })), p_discount: discount, p_client_ref: clientRef }, { section });
+    return rpc<string>('record_sale_cart_v48', { p_items: items, p_payment: payment, p_discount: discount, p_customer_id: null, p_customer_name: null, p_client_ref: clientRef }, { section });
   }
 
   // F2 jumps to search, Ctrl+Enter charges.
@@ -230,6 +249,15 @@ export default function Sell() {
         {!online && <Notice tone="warn"><WifiOff className="mr-1.5 inline size-4" />You are offline. Sales are saved on this device and sync when the internet returns.</Notice>}
         {queued.length > 0 && <Notice tone={queued.some(q => q.status === 'failed') ? 'bad' : 'info'}>{queued.length} sale{queued.length === 1 ? '' : 's'} waiting to sync{queued.some(q => q.status === 'failed') ? ` — ${queued.filter(q => q.status === 'failed').length} rejected by the server (${queued.find(q => q.last_error)?.last_error})` : ''}.</Notice>}
         {needsShift && <Notice tone="bad">You have no open cash shift, so you cannot sell yet. <Link to="/shifts" className="font-semibold underline">Open your shift</Link> with your float first.</Notice>}
+
+        {hybrid && (
+          <div className="flex flex-wrap items-center gap-3">
+            {tills.length > 1
+              ? <Segmented label="Till section" value={till} onChange={switchTill} options={tills.map(t => ({ value: t, label: `${SECTION_LABELS[t]} till` }))} />
+              : <Badge tone="info">{SECTION_LABELS[till]} section</Badge>}
+            <p className="text-[13px] text-zinc-500">Showing {SECTION_LABELS[till].toLowerCase()} items and items sold in both.</p>
+          </div>
+        )}
 
         <div className="flex gap-2">
           <div id="pos-search" className="min-w-0 flex-1" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onSearchEnter(); } }}>
