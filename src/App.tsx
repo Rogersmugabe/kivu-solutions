@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { AuthProvider, useAuth, useShop } from '@/auth/AuthProvider';
 import { FeedbackProvider, useFeedback } from '@/components/feedback';
@@ -14,6 +14,7 @@ import { isMissingFunction, supabase } from '@/lib/supabase';
 import { APP_VERSION } from '@/config';
 import { Lock } from 'lucide-react';
 
+const Landing = lazy(() => import('@/pages/Landing'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const Sell = lazy(() => import('@/pages/Sell'));
 const Sales = lazy(() => import('@/pages/Sales'));
@@ -154,10 +155,21 @@ function SignedInApp() {
   );
 }
 
+/** Signed-out visitors see the landing page at the site's address (or #/welcome). Any other link —
+ *  #/signin, #/signup, a bookmarked page, a password-reset link — opens the sign-in screen, and so
+ *  does the bare address on a device that has signed in before (a shop's counter tablet). */
+function showLanding(): boolean {
+  const hash = window.location.hash;
+  if (hash === '#/welcome') return true;
+  if (hash !== '' && hash !== '#' && hash !== '#/') return false;
+  try { return !localStorage.getItem('duka_device_key'); } catch { return true; }
+}
+
 function Gate() {
   const { state } = useAuth();
+  useLocation(); // re-render when the hash changes (landing ↔ sign-in)
   if (state.status === 'loading') return <FullScreen><Spinner label="Opening your shop…" /></FullScreen>;
-  if (state.status === 'signed-out') return <AuthScreen />;
+  if (state.status === 'signed-out') return showLanding() ? <Suspense fallback={<FullScreen><Spinner /></FullScreen>}><Landing /></Suspense> : <AuthScreen />;
   if (state.status === 'blocked') return <AuthScreen blockedMessage={state.message} />;
   return <SignedInApp />;
 }

@@ -133,10 +133,10 @@ export function AuthScreen({ blockedMessage }: { blockedMessage?: string }) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
       <div className="flex flex-col px-6 py-8 sm:px-12">
-        <div className="flex items-center gap-2.5">
+        <a href="#/welcome" className="flex w-fit items-center gap-2.5 rounded-lg" aria-label="Kivu POS home">
           <div className="grid size-9 place-items-center rounded-xl bg-ink text-base font-bold text-white">K</div>
           <span className="text-lg font-semibold tracking-tight">Kivu POS</span>
-        </div>
+        </a>
 
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
           <h1 className="text-[28px] font-semibold tracking-tight">{recovery ? 'Choose a new password' : mode === 'signin' ? 'Welcome back' : who === 'owner' ? 'Create your business' : 'Join your team'}</h1>
