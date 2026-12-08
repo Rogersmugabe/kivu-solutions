@@ -105,12 +105,12 @@ function SellIllustration() {
           <span className="text-sm font-semibold">Point of sale</span>
           <span className="rounded-full bg-money-500/10 px-2 py-0.5 text-[11px] font-medium text-money-700">Shift open</span>
         </div>
-        <div className="grid gap-3 p-4 sm:grid-cols-[1fr_190px]">
+        <div className="grid gap-3 p-4 sm:grid-cols-[1fr_190px] lg:grid-cols-1 xl:grid-cols-[1fr_190px]">
           <div className="grid grid-cols-2 gap-2.5">
             {DEMO_TILES.map(t => (
               <div key={t.name} className="rounded-lg border border-zinc-200 bg-white p-2.5">
                 <p className="text-[13px] font-medium leading-snug">{t.name}</p>
-                <p className="mt-0.5 text-sm font-semibold tabular">{formatAmount(t.price)} RWF</p>
+                <p className="mt-0.5 whitespace-nowrap text-sm font-semibold tabular">{formatAmount(t.price)} RWF</p>
                 <p className={cx('text-[11px] tabular', t.low ? 'text-amber-600' : 'text-zinc-500')}>{t.left}</p>
               </div>
             ))}
