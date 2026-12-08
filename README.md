@@ -48,6 +48,8 @@ npm run dev          # http://localhost:5180
 Open **http://localhost:5180/?mock** to use built-in sample data instead of the real database
 (development only — it is not included in production builds). Add `&role=cashier` (or `manager`,
 `stock_clerk`, `waiter`, `kitchen`) and `&type=bar` to test other roles and business types.
+`&shift=none` starts with no open cash shift; `&db=old` behaves like the live database before
+migration 004 (returns and payment references hidden, old fallbacks used).
 
 ```bash
 npm run typecheck    # TypeScript
@@ -73,6 +75,17 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
   Supabase SQL Editor and share the result so database fixes are written against the real schema.
 
 - `supabase/migrations/` — run each file once, in order, in the SQL Editor.
+  - `004_pos_integrity.sql` — additive, safe while the old app is still live: opening stock recorded as
+    a stock movement (`kivu_create_products`), shifts opened by `kivu_open_shift`, an append-only audit
+    log stamped by the database, returns and refunds (`sale_returns`, `kivu_record_sale_return`; cash
+    refunds come off the shift's expected cash in `close_shift_controlled`), and MoMo / bank references
+    on sales (`record_sale_cart_v61`). Until it is run, the app falls back to the old paths and hides
+    what needs it (returns, MoMo / bank references); it detects 004 by the `sale_returns` table.
+  - `005_enforce_pos_rules.sql` — run **only after 004 and after v6 is live on `main`**: the database
+    then refuses direct product quantity changes, direct shift inserts, and cashier sales without an
+    open shift. The old app does these things, so running 005 earlier breaks it. Offline cashier sales
+    that sync after their shift was closed are refused once 005 is active.
+- `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).
 - `supabase/functions/staff-signup` — Edge Function that creates staff logins.
 - `supabase/functions/momo-pay` — Edge Function for plan payments with Mobile Money (see below).
 

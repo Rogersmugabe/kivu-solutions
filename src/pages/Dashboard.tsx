@@ -2,11 +2,11 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { TrendingUp, TrendingDown, ReceiptText, Wallet, Coins, AlertTriangle, ShieldCheck, Package } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
-import { useApprovals, useBillPayments, useExpenses, useProducts, useSales } from '@/data/hooks';
+import { useApprovals, useBillPayments, useExpenses, useProducts, useSaleReturns, useSales } from '@/data/hooks';
 import { BarChart, ShareBars } from '@/components/charts';
 import { Badge, Card, EmptyState, PageHeader, Spinner, cx } from '@/components/ui';
 import { businessDay, daysAgo, formatTime, minuteOfDay, money } from '@/lib/format';
-import { baseUnit, groupReceipts, paymentBreakdown, stockStatus } from '@/lib/sales';
+import { baseUnit, groupReceipts, paymentBreakdown, refundTotals, stockStatus } from '@/lib/sales';
 import type { Sale } from '@/lib/types';
 
 /** Change against yesterday at the same time of day. Percentages only make sense when both
@@ -45,6 +45,7 @@ export default function Dashboard() {
   const products = useProducts();
   const approvals = useApprovals(hasFeature('approvals'));
   const bills = useBillPayments();
+  const returns = useSaleReturns(8);
 
   const data = useMemo(() => {
     const s = (sales.data ?? []).filter(x => x.status !== 'voided');
@@ -66,6 +67,10 @@ export default function Dashboard() {
     const groups = new Map<string, Sale[]>();
     for (const r of todaySales) { const k = r.receipt_no || r.id; groups.set(k, [...(groups.get(k) ?? []), r]); }
     for (const r of todaySales) { const b = paymentBreakdown(r, groups.get(r.receipt_no || r.id), bills); channels.cash += b.cash; channels.momo += b.momo; channels.bank += b.bank; channels.other += b.other; }
+    // Refunds come off the day the money went back.
+    const retToday = refundTotals(byDay(returns.data ?? [], today));
+    const retY = refundTotals(byDay(returns.data ?? [], yesterday, true));
+    channels.cash -= retToday.cash; channels.momo -= retToday.momo; channels.bank -= retToday.bank;
 
     const week = Array.from({ length: 7 }, (_, i) => {
       const d = daysAgo(6 - i);
@@ -81,13 +86,14 @@ export default function Dashboard() {
     }
 
     return {
-      salesToday: sum(todaySales), salesY: sum(ySales),
-      profitToday: sum(todaySales) - cost(todaySales) - expToday, profitY: sum(ySales) - cost(ySales) - expY,
+      salesToday: sum(todaySales) - retToday.refunds, salesY: sum(ySales) - retY.refunds,
+      profitToday: sum(todaySales) - retToday.refunds - (cost(todaySales) - retToday.returnedCost) - expToday,
+      profitY: sum(ySales) - retY.refunds - (cost(ySales) - retY.returnedCost) - expY,
       expToday, expY, receiptsToday, receiptsY, channels, week,
       top: [...top.values()].sort((a, b) => b.total - a.total).slice(0, 5),
       recent: groupReceipts(sales.data ?? []).slice(0, 6)
     };
-  }, [sales.data, expenses.data, bills]);
+  }, [sales.data, expenses.data, returns.data, bills]);
 
   const lowStock = (products.data ?? []).filter(p => stockStatus(p) !== 'ok').sort((a, b) => Number(a.qty) - Number(b.qty));
   const stockValue = (products.data ?? []).reduce((a, p) => a + Math.max(0, Number(p.qty)) * Number(p.cost || 0), 0);

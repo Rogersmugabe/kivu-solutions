@@ -3,12 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isHospitality } from '@/lib/access';
 import { addSalePayments, billPaymentsByReceipt, type BillPayments } from '@/lib/sales';
 import type { PostgrestError } from '@supabase/supabase-js';
-import { rows, supabase } from '@/lib/supabase';
+import { isMissingTable, rows, supabase } from '@/lib/supabase';
 import { useShop } from '@/auth/AuthProvider';
 import { useFeedback } from '@/components/feedback';
 import type {
   ApprovalRequest, AppDevice, AuditLog, Employee, Expense, HospitalityItem, HospitalityPayment, SalePayment, SubscriptionPayment, HospitalityTab, HospitalityTable,
-  Product, Sale, Shift, StaffInvite, StockAdjustment, StockPurchase, Supplier, SupplierPayment, SupplierPurchase
+  Product, Sale, SaleReturn, Shift, StaffInvite, StockAdjustment, StockPurchase, Supplier, SupplierPayment, SupplierPurchase
 } from '@/lib/types';
 
 /** ISO timestamp for the start of the business day `days` ago (approximate is fine for range queries). */
@@ -79,12 +79,41 @@ export const useTabItems = (enabled = true) =>
 export const useHospitalityPayments = (enabled = true) =>
   useShopQuery<HospitalityPayment>('hospitality_payments', enabled, id => supabase.from('hospitality_payments').select('*').eq('shop_id', id).gte('created_at', sinceDays(35)).order('created_at', { ascending: false }).limit(3000));
 
-/** Parts of split sales. Empty until supabase/migrations/002 has been run (the table is missing). */
 export const useSubscriptionPayments = (enabled = true) =>
   useShopQuery<SubscriptionPayment>('subscription_payments', enabled, id => supabase.from('subscription_payments').select('*').eq('shop_id', id).order('created_at', { ascending: false }).limit(24));
 
+/** Parts of split sales. Empty until supabase/migrations/002 has been run (the table is missing). */
 export const useSalePayments = (days = 35) =>
   useShopQuery<SalePayment>('sale_payments', true, id => supabase.from('sale_payments').select('*').eq('shop_id', id).gte('created_at', sinceDays(days)).order('created_at', { ascending: false }).limit(5000), [days]);
+
+/** Customer returns and refunds. Empty until supabase/migrations/004 has been run (the table is missing). */
+/** Whether the database has migration 004 (returns, payment references, kivu_open_shift …).
+ *  Its sale_returns table is the marker. Features that need it stay hidden until it is run, so the
+ *  app never collects data the database would drop. The last answer is kept for offline use. */
+export function useDbIntegrity(): boolean {
+  const key = 'kivu:db-004';
+  const q = useQuery({
+    queryKey: ['db_feature', '004'],
+    queryFn: async () => {
+      const { error } = await supabase.from('sale_returns').select('id').limit(1);
+      if (!error) { localStorage.setItem(key, '1'); return true; }
+      if (isMissingTable(error)) { localStorage.setItem(key, '0'); return false; }
+      throw error;
+    },
+    staleTime: 30 * 60_000,
+    retry: 1
+  });
+  return q.data ?? localStorage.getItem(key) === '1';
+}
+
+export function useSaleReturns(days = 35, enabled = true) {
+  const { shop } = useShop();
+  return useQuery<SaleReturn[]>({
+    queryKey: ['sale_returns', shop.id, days],
+    queryFn: () => rows<SaleReturn>(supabase.from('sale_returns').select('*').eq('shop_id', shop.id).gte('created_at', sinceDays(days)).order('created_at', { ascending: false }).limit(5000)).catch(() => []),
+    enabled
+  });
+}
 
 /** How receipts paid several ways were really paid — split sales and bar / restaurant bills —
  *  keyed by receipt number. */

@@ -6,7 +6,7 @@ A shift ties the cash in a drawer to one person, from opening to closing.
 
 ### Open a shift
 
-**Cash shifts → Open shift**, enter the **opening float** (cash already in the drawer). Each person runs one shift at a time.
+**Cash shifts → Open shift**, enter the **opening float** (cash already in the drawer). Each person runs one shift at a time. Cashiers cannot sell until their shift is open.
 
 ### During the shift
 
@@ -19,7 +19,7 @@ A shift ties the cash in a drawer to one person, from opening to closing.
 2. **Close shift**, enter the **cash counted**.
 3. A Z-report is available to print from the shift history.
 
-**Expected cash** = opening float + cash sales (including the cash part of split payments and cash paid for table bills) − voided cash − cash paid out.
+**Expected cash** = opening float + cash sales (including the cash part of split payments and cash paid for table bills) − voided cash − cash paid out − cash refunded to customers during the shift.
 
 - **Cashiers do a blind count**: they do not see the expected amount, so the count is honest. If the count does not match, they must write a note to close.
 - **Owners and managers** see the expected amount and whether they are short or over, and must give a reason for any difference.

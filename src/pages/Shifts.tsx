@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { Clock, Printer, LogIn, LogOut, HandCoins } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
-import { useAction, useExpenses, useHospitalityPayments, useSalePayments, useSales, useShifts, writeAudit } from '@/data/hooks';
+import { useAction, useExpenses, useHospitalityPayments, useSalePayments, useSaleReturns, useSales, useShifts, writeAudit } from '@/data/hooks';
 import { isHospitality } from '@/lib/access';
 import { usePrint, ZReport } from '@/components/print';
 import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, PageHeader, Spinner, Stat } from '@/components/ui';
 import { formatDateTime, money } from '@/lib/format';
 import { shiftTotals } from '@/lib/shifts';
-import { rpc, supabase } from '@/lib/supabase';
+import { isMissingFunction, rpc, supabase } from '@/lib/supabase';
 import type { Shift } from '@/lib/types';
 
 
@@ -20,6 +20,7 @@ export default function Shifts() {
   const expenses = useExpenses(35, can('record_expense'));
   const tablePayments = useHospitalityPayments(isHospitality(shop.business_type));
   const splitParts = useSalePayments(35);
+  const returns = useSaleReturns(35);
   const [dialog, setDialog] = useState<'open' | 'close' | 'payout' | null>(null);
   const [opening, setOpening] = useState(0);
   const [counted, setCounted] = useState(0);
@@ -28,11 +29,20 @@ export default function Shifts() {
 
   const mine = (shifts.data ?? []).find(s => s.status === 'open' && s.user_id === session.user.id) ?? null;
   const seeExpected = can('see_money');
-  const totals = (s: Shift) => shiftTotals(s, sales.data ?? [], expenses.data ?? [], tablePayments.data ?? [], splitParts.data ?? []);
+  const totals = (s: Shift) => shiftTotals(s, sales.data ?? [], expenses.data ?? [], tablePayments.data ?? [], splitParts.data ?? [], returns.data ?? []);
   const current = mine ? totals(mine) : null;
   const history = (shifts.data ?? []).filter(s => seeExpected || s.user_id === session.user.id);
 
   const openShift = useAction(async () => {
+    if (mine) throw new Error('You already have an open shift.');
+    try {
+      // The database opens the shift (one open shift per person) and records it in the activity log.
+      await rpc('kivu_open_shift', { p_opening_cash: Math.max(0, opening) });
+      return;
+    } catch (err) {
+      if (!isMissingFunction(err)) throw err;
+    }
+    // Before supabase/migrations/004.
     const { error } = await supabase.from('shifts').insert({ shop_id: shop.id, user_id: session.user.id, employee_name: profile.full_name || role, opening_cash: Math.max(0, opening), status: 'open' });
     if (error) throw new Error(error.message);
     await writeAudit(shop.id, session.user.id, profile.full_name || role, 'opened shift', 'shift', { opening_cash: opening });
@@ -76,7 +86,7 @@ export default function Shifts() {
             <Stat label="Sales this shift" value={money(current.sales)} hint={`${current.count} receipt${current.count === 1 ? '' : 's'}`} />
             <Stat label="Cash" value={money(current.cash)} />
             <Stat label="Mobile Money + Bank" value={money(current.momo + current.bank)} />
-            {seeExpected ? <Stat label="Expected in drawer" value={money(current.expected)} hint={current.expenses ? `after ${money(current.expenses)} paid out` : 'float + cash sales'} /> : <Stat label="Receipts" value={current.count} />}
+            {seeExpected ? <Stat label="Expected in drawer" value={money(current.expected)} hint={current.expenses || current.refunds ? `after ${[current.expenses && `${money(current.expenses)} paid out`, current.refunds && `${money(current.refunds)} refunded`].filter(Boolean).join(' and ')}` : 'float + cash sales'} /> : <Stat label="Receipts" value={current.count} />}
           </div>
         </>
       ) : (

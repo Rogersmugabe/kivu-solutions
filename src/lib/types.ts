@@ -74,6 +74,15 @@ export interface Sale {
   employee_name?: string | null;
   shift_id?: string | null;
   client_ref?: string | null;
+  /** Mobile Money / bank transaction reference(s), e.g. "MoMo 1234567890" (migration 004). */
+  payment_ref?: string | null;
+}
+
+/** A customer return of (part of) a sale line, with its refund (migration 004). */
+export interface SaleReturn {
+  id: string; sale_id: string; receipt_no?: string | null; product_id?: string | null; product_name: string;
+  qty: number; refund_amount: number; refund_method: 'Cash' | 'Mobile Money' | 'Bank'; refund_reference?: string | null;
+  restocked: boolean; returned_cost: number; reason: string; shift_id?: string | null; created_by_name?: string | null; created_at: string;
 }
 
 export interface Expense { id: string; description: string; amount: number; category?: string | null; created_at: string; user_id?: string | null; shift_id?: string | null; approval_status?: string | null; employee_name?: string | null }

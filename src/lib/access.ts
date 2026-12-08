@@ -41,11 +41,12 @@ export const INVITABLE_ROLES: Role[] = ['manager', 'cashier', 'stock_clerk', 'wa
 
 export type Action =
   | 'sell' | 'void_sale' | 'approve' | 'manage_products' | 'receive_stock' | 'adjust_stock'
-  | 'manage_suppliers' | 'record_expense' | 'invite_staff' | 'manage_staff' | 'see_money' | 'manage_settings';
+  | 'manage_suppliers' | 'record_expense' | 'invite_staff' | 'manage_staff' | 'see_money' | 'manage_settings' | 'refund';
 
 const ROLE_ACTIONS: Record<Role, Action[]> = {
-  owner: ['sell', 'void_sale', 'approve', 'manage_products', 'receive_stock', 'adjust_stock', 'manage_suppliers', 'record_expense', 'invite_staff', 'manage_staff', 'see_money', 'manage_settings'],
-  manager: ['sell', 'void_sale', 'approve', 'manage_products', 'receive_stock', 'adjust_stock', 'manage_suppliers', 'record_expense', 'manage_staff', 'see_money'],
+  owner: ['sell', 'void_sale', 'approve', 'manage_products', 'receive_stock', 'adjust_stock', 'manage_suppliers', 'record_expense', 'invite_staff', 'manage_staff', 'see_money', 'manage_settings', 'refund'],
+  // Returns and refunds (kivu_record_sale_return, migration 004) are owner / manager only, on every plan.
+  manager: ['sell', 'void_sale', 'approve', 'manage_products', 'receive_stock', 'adjust_stock', 'manage_suppliers', 'record_expense', 'manage_staff', 'see_money', 'refund'],
   // Cashiers can only *request* voids and stock adjustments; the database queues them for approval.
   cashier: ['sell', 'void_sale'],
   stock_clerk: ['receive_stock', 'adjust_stock'],

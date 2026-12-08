@@ -10,7 +10,7 @@ import { Spinner, EmptyState } from '@/components/ui';
 import { navFor } from '@/layout/nav';
 import { FEATURE_MIN_PLAN, PAGE_FEATURE, type PageKey } from '@/lib/access';
 import { offlineQueue } from '@/lib/offline';
-import { supabase } from '@/lib/supabase';
+import { isMissingFunction, supabase } from '@/lib/supabase';
 import { APP_VERSION } from '@/config';
 import { Lock } from 'lucide-react';
 
@@ -78,9 +78,16 @@ function OfflineSync() {
         for (const q of queued) {
           if (q.user_id !== session.user.id) continue;
           await offlineQueue.update(q.client_ref, { status: 'syncing' });
-          const { error } = q.payments?.length
-            ? await supabase.rpc('record_sale_cart_v60', { p_items: q.items, p_payments: q.payments, p_discount: q.discount, p_client_ref: q.client_ref })
+          let { error } = q.payments?.length
+            ? await supabase.rpc('record_sale_cart_v61', { p_items: q.items, p_payments: q.payments, p_discount: q.discount, p_client_ref: q.client_ref })
             : await supabase.rpc('record_sale_cart_v48', { p_items: q.items, p_payment: q.payment, p_discount: q.discount, p_customer_id: null, p_customer_name: null, p_client_ref: q.client_ref });
+          // Before supabase/migrations/004 (no payment references): the older functions.
+          if (error && q.payments?.length && isMissingFunction(error)) {
+            const plain = q.payments.map(({ method, amount }) => ({ method, amount }));
+            ({ error } = plain.length > 1
+              ? await supabase.rpc('record_sale_cart_v60', { p_items: q.items, p_payments: plain, p_discount: q.discount, p_client_ref: q.client_ref })
+              : await supabase.rpc('record_sale_cart_v48', { p_items: q.items, p_payment: q.payment, p_discount: q.discount, p_customer_id: null, p_customer_name: null, p_client_ref: q.client_ref }));
+          }
           if (error) await offlineQueue.update(q.client_ref, { status: 'failed', last_error: error.message });
           else { await offlineQueue.remove(q.client_ref); synced++; }
         }

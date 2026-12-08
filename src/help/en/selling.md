@@ -1,6 +1,6 @@
 # Selling at the counter
 
-Open **Point of sale** from the menu. If you have no open cash shift, Kivu reminds you to open one first so your sales count toward your drawer.
+Open **Point of sale** from the menu. On Kivu Business and higher, **cashiers must open their cash shift before selling**: without one, Kivu shows a red notice and **Charge** stays off. Owners and managers are reminded but can still sell.
 
 ## Add products to the sale
 
@@ -19,9 +19,11 @@ Kivu will not let you sell more than you have in stock. Cards show how many are 
 | Method | When |
 |---|---|
 | **Cash** | Enter **Cash received**; Kivu shows the **change**. The quick buttons fill the exact amount or the next round note. |
-| **MoMo** | MTN Mobile Money or Airtel Money |
-| **Bank** | Card or bank transfer |
-| **Split** | Part cash, part MoMo or bank. Enter each part. **Charge** works only when the parts add up exactly to the total. Change is worked out on the cash part. |
+| **MoMo** | MTN Mobile Money or Airtel Money. Type the **MoMo transaction ID** from the payment SMS. |
+| **Bank** | Card or bank transfer. Type the **bank / card reference** from the slip or transfer. |
+| **Split** | Part cash, part MoMo or bank. Enter each part, and the reference for each MoMo or bank part. **Charge** works only when the parts add up exactly to the total. Change is worked out on the cash part. |
+
+The reference is printed on the receipt and can be searched in **Sales**, so every MoMo or bank sale can be matched to the money that really arrived. Kivu does not check the reference with MTN, Airtel or the bank: compare it with your statement.
 
 **Discount** — owners and managers can enter a discount before charging. Cashiers cannot give discounts.
 
@@ -47,4 +49,4 @@ A sale is never recorded twice, even if it is sent again. If the server refuses 
 
 Kivu prints 80 mm (72 mm printable) receipts on thermal printers connected to the phone or computer. In the print window choose your receipt printer, set margins to *None* and scale to *100%*. Long receipts print in full.
 
-> Kivu receipts are not RRA EBM fiscal receipts.
+> Kivu receipts are not RRA EBM fiscal receipts. Becoming an RRA-certified invoicing system needs RRA approval; the plan is in `docs/ebm-integration.md`.

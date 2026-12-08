@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { addMonths, businessDay, minuteOfDay, money, normalizeRwPhone, parseMoney, isValidRwPhone } from './format';
 import { ROLE_PAGES, employeeRole, enabledFeatures, roleCan, subscriptionStatus, visiblePages } from './access';
-import { addSalePayments, billPaymentsByReceipt, bulkPrice, cartTotals, groupReceipts, lineTotal, paymentBreakdown, unitsInCart } from './sales';
+import { addSalePayments, billPaymentsByReceipt, bulkPrice, cartTotals, groupReceipts, lineTotal, paymentBreakdown, refundFor, refundTotals, returnableQty, unitsInCart } from './sales';
 import { parseCsv } from './csv';
 import { shiftTotals } from './shifts';
-import type { Expense, HospitalityPayment, Product, Sale, SalePayment, Shift, Shop } from './types';
+import type { Expense, HospitalityPayment, Product, Sale, SalePayment, SaleReturn, Shift, Shop } from './types';
 
 const product = (over: Partial<Product> = {}): Product => ({ id: 'p1', shop_id: 's', name: 'Primus', qty: 48, cost: 700, price: 1000, low_stock: 10, units_per_bulk: 12, ...over });
 const sale = (over: Partial<Sale> = {}): Sale => ({ id: Math.random().toString(36), shop_id: 's', product_name: 'Primus', qty: 1, total: 1000, created_at: '2026-10-30T10:00:00Z', ...over });
@@ -180,5 +180,33 @@ describe('addMonths', () => {
     expect(addMonths('2026-01-31', 1)).toBe('2026-02-28');
     expect(addMonths('2028-01-31', 1)).toBe('2028-02-29');
     expect(addMonths('2026-03-31', 12)).toBe('2027-03-31');
+  });
+});
+
+describe('returns and refunds', () => {
+  const ret = (over: Partial<SaleReturn> = {}): SaleReturn => ({ id: Math.random().toString(36), sale_id: 'l1', product_name: 'Primus', qty: 1, refund_amount: 900, refund_method: 'Cash', restocked: true, returned_cost: 700, reason: 'Damaged', created_at: '2026-10-30T12:00:00Z', ...over });
+
+  it('refunds the share of what was paid for the line, after discount', () => {
+    // 3 sold for 3,000 with a 300 discount: 2,700 paid, so one unit refunds 900.
+    const line = sale({ id: 'l1', qty: 3, total: 2700, discount: 300 });
+    expect(refundFor(line, 1)).toBe(900);
+    expect(refundFor(line, 3)).toBe(2700);
+  });
+  it('limits returns to what is left on the line, and nothing on a voided line', () => {
+    const line = sale({ id: 'l1', qty: 3, total: 3000 });
+    expect(returnableQty(line, [ret({ qty: 2 }), ret({ sale_id: 'other', qty: 5 })])).toBe(1);
+    expect(returnableQty({ ...line, status: 'voided' }, [])).toBe(0);
+  });
+  it('totals refunds by channel and the cost of goods put back', () => {
+    const t = refundTotals([ret(), ret({ refund_method: 'Mobile Money', refund_amount: 500, returned_cost: 0, restocked: false }), ret({ refund_method: 'Bank', refund_amount: 200, returned_cost: 100 })]);
+    expect(t).toEqual({ refunds: 1600, returnedCost: 800, cash: 900, momo: 500, bank: 200 });
+  });
+  it('takes cash refunds given during the shift out of the expected drawer', () => {
+    const shift: Shift = { id: 'sh', user_id: 'u1', opening_cash: 10_000, status: 'open', opened_at: '2026-10-30T06:00:00Z' };
+    const sales = [sale({ shift_id: 'sh', total: 5000, payment: 'Cash' })];
+    const returns = [ret({ shift_id: 'sh', refund_amount: 1000 }), ret({ shift_id: 'sh', refund_method: 'Mobile Money', refund_amount: 700 }), ret({ shift_id: 'other', refund_amount: 400 })];
+    const t = shiftTotals(shift, sales, [], [], [], returns);
+    expect(t.refunds).toBe(1000);
+    expect(t.expected).toBe(10_000 + 5000 - 1000);
   });
 });

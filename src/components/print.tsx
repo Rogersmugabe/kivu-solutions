@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { Sale, Shift, Shop } from '@/lib/types';
+import type { Sale, SaleReturn, Shift, Shop } from '@/lib/types';
 import { formatAmount, formatDateTime, money } from '@/lib/format';
 import { paymentBreakdown, type BillPayments } from '@/lib/sales';
 
@@ -89,6 +89,7 @@ export function Receipt({ shop, rows, bills }: { shop: Shop; rows: Sale[]; bills
         {split.momo > 0 && <Row left="  Mobile Money" right={money(split.momo)} />}
         {split.bank > 0 && <Row left="  Bank" right={money(split.bank)} />}
       </>}
+      {first?.payment_ref && <Row left="Ref" right={first.payment_ref} />}
       <Line />
       <div className="text-center">{shop.receipt_footer || 'Thank you for your business'}</div>
       <div className="mt-1 text-center text-[9px]">Kivu POS receipt · not an RRA EBM fiscal receipt</div>
@@ -96,7 +97,7 @@ export function Receipt({ shop, rows, bills }: { shop: Shop; rows: Sale[]; bills
   );
 }
 
-export interface ShiftTotals { cash: number; momo: number; bank: number; sales: number; expenses: number; expected: number; count: number }
+export interface ShiftTotals { cash: number; momo: number; bank: number; sales: number; expenses: number; refunds: number; expected: number; count: number }
 
 export function ZReport({ shop, shift, totals }: { shop: Shop; shift: Shift; totals: ShiftTotals }) {
   const diff = shift.actual_cash != null ? Number(shift.actual_cash) - totals.expected : null;
@@ -121,6 +122,7 @@ export function ZReport({ shop, shift, totals }: { shop: Shop; shift: Shift; tot
       <Row left="Opening float" right={money(shift.opening_cash)} />
       <Row left="+ Cash sales" right={money(totals.cash)} />
       <Row left="- Paid out" right={`-${money(totals.expenses)}`} />
+      {totals.refunds > 0 && <Row left="- Cash refunds" right={`-${money(totals.refunds)}`} />}
       <Row left="Expected cash" right={money(totals.expected)} bold />
       <Row left="Counted cash" right={shift.actual_cash != null ? money(shift.actual_cash) : 'Not counted'} bold />
       <Row left="Difference" right={diff == null ? '—' : diff === 0 ? 'Balanced' : `${diff > 0 ? '+' : ''}${money(diff)}`} bold />
@@ -128,6 +130,32 @@ export function ZReport({ shop, shift, totals }: { shop: Shop; shift: Shift; tot
       <Line />
       <div className="mt-6 flex justify-between gap-4 text-[10px]"><span className="flex-1 border-t border-black pt-1">Cashier</span><span className="flex-1 border-t border-black pt-1">Manager</span></div>
       <div className="mt-2 text-center text-[9px]">Printed {formatDateTime(new Date())}</div>
+    </div>
+  );
+}
+
+/** Slip for the customer when goods come back and money is refunded. */
+export function RefundSlip({ shop, ret }: { shop: Shop; ret: SaleReturn }) {
+  return (
+    <div className={slip}>
+      <div className="text-center">
+        <div className="text-sm font-bold">{shop.name}</div>
+        {shop.phone && <div>{shop.phone}</div>}
+        <div className="mt-1 font-bold">REFUND</div>
+      </div>
+      <Line />
+      <Row left="Original receipt" right={ret.receipt_no || '—'} />
+      <Row left="Date" right={formatDateTime(ret.created_at)} />
+      <Row left="Refunded by" right={ret.created_by_name || '—'} />
+      <Line />
+      <div>{ret.product_name}</div>
+      <Row left={`  ${formatAmount(ret.qty)} returned`} right={`-${money(ret.refund_amount)}`} />
+      <div>Reason: {ret.reason}</div>
+      <Line />
+      <Row left="REFUNDED" right={money(ret.refund_amount)} bold />
+      <Row left="By" right={ret.refund_method} />
+      {ret.refund_reference && <Row left="Ref" right={ret.refund_reference} />}
+      <div className="mt-6 flex justify-between gap-4 text-[10px]"><span className="flex-1 border-t border-black pt-1">Customer</span><span className="flex-1 border-t border-black pt-1">Staff</span></div>
     </div>
   );
 }

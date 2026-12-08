@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
-import { useBillPayments, useExpenses, useSales } from '@/data/hooks';
+import { useBillPayments, useExpenses, useSaleReturns, useSales } from '@/data/hooks';
 import { BarChart, ShareBars } from '@/components/charts';
 import { Button, Card, EmptyState, Notice, PageHeader, Segmented, Spinner, Stat } from '@/components/ui';
 import { businessDay, daysAgo, formatDateTime, money } from '@/lib/format';
-import { paymentBreakdown } from '@/lib/sales';
+import { paymentBreakdown, refundTotals } from '@/lib/sales';
 import { downloadCsv } from '@/lib/csv';
 import type { Sale } from '@/lib/types';
 
@@ -18,13 +18,18 @@ export default function Reports() {
   const sales = useSales(days);
   const bills = useBillPayments();
   const expenses = useExpenses(days, hasFeature('expenses'));
+  const returns = useSaleReturns(days);
 
   const r = useMemo(() => {
     const cutoff = days === 1 ? businessDay(new Date()) : daysAgo(days - 1);
     const s = (sales.data ?? []).filter(x => x.status !== 'voided' && businessDay(x.created_at) >= cutoff);
     const e = (expenses.data ?? []).filter(x => x.approval_status !== 'rejected' && businessDay(x.created_at) >= cutoff);
-    const revenue = s.reduce((a, x) => a + Number(x.total || 0), 0);
-    const cogs = s.reduce((a, x) => a + Number(x.cost || 0), 0);
+    // Returns are counted on the day the money went back, not on the day of the sale.
+    const ret = (returns.data ?? []).filter(x => businessDay(x.created_at) >= cutoff);
+    const refund = refundTotals(ret);
+    const grossSales = s.reduce((a, x) => a + Number(x.total || 0), 0);
+    const revenue = grossSales - refund.refunds;
+    const cogs = s.reduce((a, x) => a + Number(x.cost || 0), 0) - refund.returnedCost;
     const exp = e.reduce((a, x) => a + Number(x.amount || 0), 0);
     const receipts = new Set(s.map(x => x.receipt_no || x.id)).size;
     const discounts = s.reduce((a, x) => a + Number(x.discount || 0), 0);
@@ -33,6 +38,7 @@ export default function Reports() {
     for (const x of s) { const k = x.receipt_no || x.id; groups.set(k, [...(groups.get(k) ?? []), x]); }
     const pay = { cash: 0, momo: 0, bank: 0, other: 0 };
     for (const x of s) { const b = paymentBreakdown(x, groups.get(x.receipt_no || x.id), bills); pay.cash += b.cash; pay.momo += b.momo; pay.bank += b.bank; pay.other += b.other; }
+    pay.cash -= refund.cash; pay.momo -= refund.momo; pay.bank -= refund.bank;
 
     const products = new Map<string, { name: string; qty: number; revenue: number; cost: number }>();
     const staff = new Map<string, { name: string; receipts: Set<string>; revenue: number }>();
@@ -57,20 +63,27 @@ export default function Reports() {
     });
 
     return {
-      s, revenue, cogs, gross: revenue - cogs, exp, net: revenue - cogs - exp, receipts, discounts, pay, chart,
+      s, ret, refund, grossSales, revenue, cogs, gross: revenue - cogs, exp, net: revenue - cogs - exp, receipts, discounts, pay, chart,
       margin: revenue ? Math.round(((revenue - cogs) / revenue) * 100) : 0,
       basket: receipts ? Math.round(revenue / receipts) : 0,
       products: [...products.values()].sort((a, b) => b.revenue - a.revenue),
       staff: [...staff.values()].sort((a, b) => b.revenue - a.revenue)
     };
-  }, [sales.data, expenses.data, days, bills]);
+  }, [sales.data, expenses.data, returns.data, days, bills]);
 
   function exportAccountant() {
     const rate = Math.max(0, Number(shop.tax_rate || 0));
-    downloadCsv(`kivu-report-${period}d-${businessDay(new Date())}.csv`, r.s.map(x => {
+    const tax = (n: number) => (rate ? Math.round((n * rate) / (100 + rate)) : 0);
+    const saleRows = r.s.map(x => {
       const net = Number(x.total || 0);
-      return { date: formatDateTime(x.created_at), receipt: x.receipt_no, product: x.product_name, quantity: x.qty, sales: net, discount: x.discount || 0, cost: x.cost || 0, gross_profit: net - Number(x.cost || 0), tax_included: rate ? Math.round((net * rate) / (100 + rate)) : 0, payment: x.payment, staff: x.employee_name };
+      return { at: x.created_at, date: formatDateTime(x.created_at), type: 'sale', receipt: x.receipt_no, product: x.product_name, quantity: x.qty, sales: net, discount: x.discount || 0, cost: x.cost || 0, gross_profit: net - Number(x.cost || 0), tax_included: tax(net), payment: x.payment, payment_ref: x.payment_ref || '', staff: x.employee_name };
+    });
+    // Refunds as negative lines, so the export adds up to the takings shown here.
+    const refundRows = r.ret.map(x => ({
+      at: x.created_at, date: formatDateTime(x.created_at), type: 'refund', receipt: x.receipt_no, product: x.product_name, quantity: -Number(x.qty), sales: -Number(x.refund_amount), discount: 0,
+      cost: -Number(x.returned_cost || 0), gross_profit: -(Number(x.refund_amount) - Number(x.returned_cost || 0)), tax_included: -tax(Number(x.refund_amount)), payment: x.refund_method, payment_ref: x.refund_reference || '', staff: x.created_by_name
     }));
+    downloadCsv(`kivu-report-${period}d-${businessDay(new Date())}.csv`, [...saleRows, ...refundRows].sort((a, b) => (a.at < b.at ? 1 : -1)).map(({ at: _at, ...row }) => row));
   }
 
   if (sales.isLoading) return <Spinner />;
@@ -80,7 +93,7 @@ export default function Reports() {
     <>
       <PageHeader
         title="Reports"
-        description="Takings, profit and what sells — voided sales excluded."
+        description="Takings, profit and what sells. Voided sales are excluded and refunds are taken off."
         actions={<>
           <Segmented label="Period" value={period} onChange={setPeriod} options={[{ value: '1', label: 'Today' }, { value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }]} />
           <Button icon={<Download />} disabled={!r.s.length} onClick={exportAccountant}>Export for accountant</Button>
@@ -89,7 +102,7 @@ export default function Reports() {
       {capped && <Notice tone="warn" className="mb-4">This period has more than 5,000 sale lines; figures cover the latest 5,000. Choose a shorter period for exact totals.</Notice>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Sales" value={money(r.revenue)} hint={`${r.receipts} receipts · avg ${money(r.basket)}`} />
+        <Stat label="Sales" value={money(r.revenue)} hint={r.refund.refunds ? `${money(r.grossSales)} sold − ${money(r.refund.refunds)} refunded` : `${r.receipts} receipts · avg ${money(r.basket)}`} />
         <Stat label="Gross profit" value={money(r.gross)} hint={`${r.margin}% margin after cost of goods`} tone={r.gross < 0 ? 'bad' : 'good'} />
         <Stat label="Expenses" value={money(r.exp)} />
         <Stat label="Net profit" value={money(r.net)} hint="Gross profit − expenses" tone={r.net < 0 ? 'bad' : 'good'} />

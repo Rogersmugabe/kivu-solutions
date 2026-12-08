@@ -20,8 +20,8 @@ export interface QueuedSale {
   user_id: string;
   items: unknown[];
   payment: string;
-  /** Parts of a split sale; when present the sale syncs through record_sale_cart_v60. */
-  payments?: { method: string; amount: number }[];
+  /** Payment parts with references (Mobile Money, Bank, split); when present the sale syncs through record_sale_cart_v61. */
+  payments?: { method: string; amount: number; reference?: string }[];
   discount: number;
   created_at: string;
   status: 'pending' | 'syncing' | 'failed';

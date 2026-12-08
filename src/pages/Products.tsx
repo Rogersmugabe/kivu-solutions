@@ -7,7 +7,7 @@ import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Noti
 import { formatDate, money } from '@/lib/format';
 import { baseUnit, bulkUnit, stockStatus, unitsPerBulk } from '@/lib/sales';
 import { parseCsv } from '@/lib/csv';
-import { rpc, supabase } from '@/lib/supabase';
+import { isMissingFunction, rpc, supabase } from '@/lib/supabase';
 import type { Product } from '@/lib/types';
 
 interface Draft {
@@ -21,12 +21,48 @@ const toDraft = (p: Product): Draft => ({
   expiry_date: p.expiry_date || '', preferred_supplier_id: p.preferred_supplier_id || ''
 });
 
+/** A new product as kivu_create_products() takes it (supabase/migrations/004). */
+interface NewProduct {
+  name: string; price: number; cost: number; low_stock: number; category: string | null; barcode: string | null;
+  base_unit: string; bulk_unit: string; units_per_bulk: number; expiry_date: string | null; preferred_supplier_id: string | null; opening_qty: number;
+}
+
+/** Creates products at 0 in stock and records any opening stock as a stock movement, so stock
+ *  never appears without a record. Returns how many opening quantities wait for approval. */
+async function createProducts(shopId: string, list: NewProduct[], audit: (action: string, details: Record<string, unknown>) => Promise<void>): Promise<{ created: number; requested: number }> {
+  try {
+    const r = await rpc<{ created: number; opening_requested: number }>('kivu_create_products', { p_products: list });
+    return { created: r.created, requested: r.opening_requested };
+  } catch (err) {
+    if (!isMissingFunction(err)) throw err;
+  }
+  // Before migration 004: insert at 0 in stock, then record the opening stock through the
+  // same movement the Stock page uses.
+  const rowsOut = list.map(({ opening_qty: _q, category: _c, ...r }) => ({ ...r, shop_id: shopId, qty: 0 }));
+  let res = await supabase.from('products').insert(rowsOut.map((r, i) => ({ ...r, category: list[i].category }))).select('id');
+  // The category column is added by supabase/migrations/001; before that, save without it.
+  if (res.error && /column/i.test(res.error.message)) res = await supabase.from('products').insert(rowsOut).select('id');
+  if (res.error) throw new Error(res.error.message);
+  const ids = (res.data ?? []) as { id: string }[];
+  let requested = 0;
+  for (let i = 0; i < list.length; i++) {
+    if (!(list[i].opening_qty > 0) || !ids[i]) continue;
+    const r = await rpc<string>('request_or_adjust_stock', { p_product_id: ids[i].id, p_qty_delta: Math.round(list[i].opening_qty), p_reason: 'Opening stock' });
+    if (r !== 'applied') requested++;
+  }
+  await audit(list.length === 1 ? 'created product' : 'imported products', list.length === 1 ? { name: list[0].name, opening_qty: list[0].opening_qty } : { rows: list.length });
+  return { created: list.length, requested };
+}
+
+const openingNote = (requested: number) => (requested ? ` · opening stock sent for approval${requested > 1 ? ` (${requested})` : ''}` : '');
+
 export default function Products() {
   const { shop, session, profile, can, hasFeature } = useShop();
   const products = useProducts();
   const suppliers = useSuppliers(hasFeature('suppliers') && can('manage_suppliers'));
   const canEdit = can('manage_products');
   const seeMoney = can('see_money');
+  const audit = (action: string, details: Record<string, unknown>) => writeAudit(shop.id, session.user.id, profile.full_name || 'Owner', action, 'product', details);
 
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
@@ -53,17 +89,12 @@ export default function Products() {
     if (d.price <= 0) throw new Error('Enter a selling price.');
     const extras = { category: d.category.trim() || null };
     if (!product) {
-      const row = {
-        shop_id: shop.id, name: d.name.trim(), qty: Math.max(0, d.qty), cost: d.cost, price: d.price, low_stock: d.low_stock,
+      const { requested } = await createProducts(shop.id, [{
+        name: d.name.trim(), price: d.price, cost: d.cost, low_stock: d.low_stock, category: extras.category, barcode: d.barcode.trim() || null,
         base_unit: d.base_unit.trim() || 'Piece', bulk_unit: d.bulk_unit.trim() || 'Carton', units_per_bulk: Math.max(1, d.units_per_bulk),
-        expiry_date: d.expiry_date || null, barcode: d.barcode.trim() || null, preferred_supplier_id: d.preferred_supplier_id || null
-      };
-      let res = await supabase.from('products').insert({ ...row, ...extras });
-      // The category column is added by supabase/migrations/001; before that, save without it.
-      if (res.error && /column/i.test(res.error.message)) res = await supabase.from('products').insert(row);
-      if (res.error) throw new Error(res.error.message);
-      await writeAudit(shop.id, session.user.id, profile.full_name || 'Owner', 'created product', 'product', { name: row.name, opening_qty: row.qty });
-      return 'Product added';
+        expiry_date: d.expiry_date || null, preferred_supplier_id: d.preferred_supplier_id || null, opening_qty: Math.max(0, Math.round(d.qty))
+      }], audit);
+      return `Product added${openingNote(requested)}`;
     }
     await rpc('update_product_details_v44', {
       p_product_id: product.id, p_name: d.name.trim(), p_price: d.price, p_low_stock: d.low_stock, p_preferred_supplier_id: d.preferred_supplier_id || null,
@@ -73,27 +104,24 @@ export default function Products() {
     if ((d.barcode.trim() || null) !== (product.barcode || null)) await rpc('update_product_barcode', { p_product_id: product.id, p_barcode: d.barcode.trim() || null });
     await supabase.from('products').update(extras).eq('id', product.id);
     return 'Product updated';
-  }, { invalidate: ['products'], success: r => r });
+  }, { invalidate: ['products', 'stock_adjustments', 'approval_requests'], success: r => r });
 
   const importer = useAction(async (file: File) => {
     const rowsIn = parseCsv(await file.text());
     if (!rowsIn.length) throw new Error('No rows found. The first line must be a header: name,price,cost,qty,category,barcode,low_stock');
     if (rowsIn.length > 2000) throw new Error('Import at most 2,000 products at a time.');
-    const named = rowsIn.filter(r => r.name);
-    const payload = named.map(r => ({
-      shop_id: shop.id, name: r.name, price: Math.round(Number(r.price || 0)), cost: Math.round(Number(r.cost || 0)), qty: Number(r.qty || 0),
-      low_stock: Number(r.low_stock || r.low || 0), barcode: r.barcode || null, base_unit: r.base_unit || 'Piece', bulk_unit: r.bulk_unit || 'Carton', units_per_bulk: Number(r.units_per_bulk || 1),
-      expiry_date: /^\d{4}-\d{2}-\d{2}$/.test(r.expiry_date || '') ? r.expiry_date : null
+    const payload: NewProduct[] = rowsIn.filter(r => r.name).map(r => ({
+      name: r.name, price: Math.round(Number(r.price || 0)), cost: Math.round(Number(r.cost || 0)), low_stock: Number(r.low_stock || r.low || 0),
+      category: r.category?.trim() || null, barcode: r.barcode || null, base_unit: r.base_unit || 'Piece', bulk_unit: r.bulk_unit || 'Carton',
+      units_per_bulk: Math.max(1, Number(r.units_per_bulk || 1)), expiry_date: /^\d{4}-\d{2}-\d{2}$/.test(r.expiry_date || '') ? r.expiry_date : null,
+      preferred_supplier_id: null, opening_qty: Math.max(0, Math.round(Number(r.qty || 0)))
     }));
     if (!payload.length) throw new Error('No row has a "name" value.');
-    const withCategory = payload.map((row, i) => ({ ...row, category: named[i].category?.trim() || null }));
-    let { error } = await supabase.from('products').insert(withCategory);
-    // The category column is added by supabase/migrations/001; before that, import without it.
-    if (error && /column/i.test(error.message)) ({ error } = await supabase.from('products').insert(payload));
-    if (error) throw new Error(error.message);
-    await writeAudit(shop.id, session.user.id, profile.full_name || 'Owner', 'imported products', 'product', { rows: payload.length });
-    return payload.length;
-  }, { invalidate: ['products'], success: n => `${n} products imported` });
+    const bad = payload.find(r => !(r.price > 0));
+    if (bad) throw new Error(`"${bad.name}" has no selling price. Every row needs a price above 0.`);
+    const { created, requested } = await createProducts(shop.id, payload, audit);
+    return `${created} products imported${openingNote(requested)}`;
+  }, { invalidate: ['products', 'stock_adjustments', 'approval_requests'], success: r => r });
 
   function openEditor(p: Product | 'new') {
     setDraft(p === 'new' ? emptyDraft : toDraft(p));
@@ -194,7 +222,7 @@ export default function Products() {
           <Field label="Base units per bulk unit"><Input type="number" min={1} value={draft.units_per_bulk} onChange={e => set('units_per_bulk', Math.max(1, Math.floor(Number(e.target.value) || 1)))} /></Field>
           <Field label="Low-stock alert at" hint="In base units."><Input type="number" min={0} value={draft.low_stock} onChange={e => set('low_stock', Math.max(0, Number(e.target.value) || 0))} /></Field>
           <Field label="Expiry date"><Input type="date" value={draft.expiry_date} onChange={e => set('expiry_date', e.target.value)} /></Field>
-          {editing === 'new' && <Field label="Opening stock" hint="Units you already have. Later changes go through Stock movements."><Input type="number" min={0} value={draft.qty} onChange={e => set('qty', Math.max(0, Number(e.target.value) || 0))} /></Field>}
+          {editing === 'new' && <Field label="Opening stock" hint="Units you already have. Recorded as an opening-stock movement; later changes go through Stock movements."><Input type="number" min={0} value={draft.qty} onChange={e => set('qty', Math.max(0, Number(e.target.value) || 0))} /></Field>}
           {editing !== 'new' && editing && <Notice className="sm:col-span-2">Stock quantity ({Number(editing.qty)} {baseUnit(editing).toLowerCase()}) changes only through Stock movements, so every change is recorded.</Notice>}
           {(suppliers.data?.length ?? 0) > 0 && (
             <Field label="Preferred supplier">

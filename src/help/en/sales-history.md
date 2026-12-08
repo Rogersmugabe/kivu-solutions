@@ -2,12 +2,25 @@
 
 Go to **Sales** to see every receipt: when, who served, how it was paid and the total.
 
-- **Filter** by period (today, 7, 30 or 90 days), payment method and status, or **search** by receipt number, product or staff name.
+- **Filter** by period (today, 7, 30 or 90 days), payment method and status, or **search** by receipt number, product, staff name or MoMo / bank reference.
 - The cards at the top show takings for the period, split into **Cash**, **Mobile Money** and **Bank** (split payments and table bills are divided by how they were really paid).
 - **View** opens a receipt with each line and how it was paid. **Print receipt** reprints it.
 - **Export CSV** downloads the sales for a spreadsheet or your accountant.
 
 Cashiers see their own sales; owners and managers see everyone's.
+
+## Returns and refunds (all plans)
+
+When a customer brings goods back, an **owner or manager** opens the receipt and presses **Return** on the line:
+
+- **Quantity returned** — up to what was sold, minus anything already returned.
+- **Refunded by** — Cash (from your drawer), Mobile Money or Bank. For MoMo and bank, type the transaction reference.
+- **Reason** — required.
+- **Put the goods back in stock** — untick for damaged or opened goods. Restocking is recorded as a stock movement.
+
+The refund is the customer's share of what they paid for that line, after any discount. Kivu prints a **refund slip** to sign. The sale itself is not changed: the return is a separate record, so takings in Sales, Reports and the Dashboard are shown **after refunds**, on the day the money went back. A **cash** refund needs your open shift and comes off that shift's expected cash.
+
+A line that has a return cannot be voided.
 
 ## Voiding a sale (Kivu Control and higher)
 

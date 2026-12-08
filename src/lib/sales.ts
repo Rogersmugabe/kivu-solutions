@@ -1,8 +1,8 @@
-import type { Product, Sale } from './types';
+import type { Product, Sale, SaleReturn } from './types';
 
 /** Counter-sale payment methods. Split is recorded through record_sale_cart_v60 (migration 002). */
 export type PaymentMethod = 'Cash' | 'Mobile Money' | 'Bank' | 'Split';
-export type PaymentPart = { method: 'Cash' | 'Mobile Money' | 'Bank'; amount: number };
+export type PaymentPart = { method: 'Cash' | 'Mobile Money' | 'Bank'; amount: number; reference?: string };
 
 export interface CartLine { product_id: string; entered_qty: number; unit_mode: 'base' | 'bulk' }
 
@@ -117,3 +117,28 @@ export function groupReceipts(sales: Sale[]): { key: string; rows: Sale[]; total
 }
 
 export const stockStatus = (p: Product): 'out' | 'low' | 'ok' => (Number(p.qty) <= 0 ? 'out' : Number(p.qty) <= Number(p.low_stock || 0) ? 'low' : 'ok');
+
+export interface RefundTotals { refunds: number; returnedCost: number; cash: number; momo: number; bank: number }
+
+/** Money refunded for returns, the cost of goods put back in stock, and how refunds were paid.
+ *  Takings = sales − refunds; cost of goods = cost of sales − returnedCost. */
+export function refundTotals(returns: SaleReturn[]): RefundTotals {
+  const t: RefundTotals = { refunds: 0, returnedCost: 0, cash: 0, momo: 0, bank: 0 };
+  for (const r of returns) {
+    const amt = Number(r.refund_amount || 0);
+    t.refunds += amt;
+    t.returnedCost += Number(r.returned_cost || 0);
+    if (r.refund_method === 'Cash') t.cash += amt; else if (r.refund_method === 'Mobile Money') t.momo += amt; else t.bank += amt;
+  }
+  return t;
+}
+
+/** Base units of a sale line that can still be returned. */
+export function returnableQty(sale: Sale, returns: SaleReturn[]): number {
+  if (sale.status === 'voided') return 0;
+  const done = returns.filter(r => r.sale_id === sale.id).reduce((a, r) => a + Number(r.qty || 0), 0);
+  return Math.max(0, Number(sale.qty || 0) - done);
+}
+
+/** Refund for returning `qty` base units of a line: its share of what was paid (after discount), like the database. */
+export const refundFor = (sale: Sale, qty: number) => (Number(sale.qty) > 0 ? Math.round((Number(sale.total || 0) * qty) / Number(sale.qty)) : 0);

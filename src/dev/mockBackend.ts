@@ -1,12 +1,15 @@
 /* DEVELOPMENT ONLY — never included in production builds (loaded behind import.meta.env.DEV).
    Answers Supabase requests with sample data so every page and role can be tested locally
    without touching a real database. Open the dev server with ?mock (optionally
-   &role=cashier|manager|stock_clerk|waiter|kitchen and &type=bar). */
+   &role=cashier|manager|stock_clerk|waiter|kitchen, &type=bar, and &shift=none for a user with no open shift,
+   &db=old for a database without migration 004). */
 import { SUPABASE_URL } from '@/config';
 
 const params = new URLSearchParams(location.search);
 const role = params.get('role') || 'owner';
 const businessType = params.get('type') || 'retail';
+const oldDb = params.get('db') === 'old';
+const need004 = new Set(['record_sale_cart_v61', 'kivu_open_shift', 'kivu_create_products', 'kivu_record_sale_return']);
 const now = Date.now(), H = 3_600_000, D = 24 * H;
 const iso = (ms: number) => new Date(ms).toISOString();
 const uid = 'u-owner';
@@ -47,7 +50,7 @@ const db: Record<string, Record<string, unknown>[]> = {
   supplier_purchases: [{ id: 'pu1', shop_id: shopId, supplier_id: 'su1', total_amount: 168000, paid_amount: 100000, balance_due: 68000, invoice_no: 'INV-22', due_date: iso(now + 7 * D).slice(0, 10), created_at: iso(now - 4 * D) }],
   supplier_payments: [],
   shifts: [
-    { id: 'sh1', shop_id: shopId, user_id: uid, employee_name: 'Demo user', opening_cash: 20000, status: 'open', opened_at: iso(now - 6 * H) },
+    ...(params.get('shift') === 'none' ? [] : [{ id: 'sh1', shop_id: shopId, user_id: uid, employee_name: 'Demo user', opening_cash: 20000, status: 'open', opened_at: iso(now - 6 * H) }]),
     { id: 'sh0', shop_id: shopId, user_id: 'u-cash', employee_name: 'Eric Cashier', opening_cash: 15000, status: 'closed', opened_at: iso(now - 30 * H), closed_at: iso(now - 20 * H), actual_cash: 64000, expected_cash: 65000, difference: -1000, variance_reason: 'Change error' }
   ],
   audit_logs: [{ id: 'a1', shop_id: shopId, user_name: 'Aline Uwase', action: 'created product', entity: 'product', created_at: iso(now - 5 * H) }],
@@ -59,7 +62,7 @@ const db: Record<string, Record<string, unknown>[]> = {
     { id: 'hi1', shop_id: shopId, tab_id: 'tab1', product_name: 'Brochette', qty: 2, unit_price: 1500, sent_at: iso(now - H), created_at: iso(now - H) },
     { id: 'hi2', shop_id: shopId, tab_id: 'tab1', product_name: 'Primus 72cl', qty: 3, unit_price: 1000, created_at: iso(now - H) }
   ],
-  recipe_components: [], hospitality_wastage: [], hospitality_payments: [], sale_payments: [],
+  recipe_components: [], hospitality_wastage: [], hospitality_payments: [], sale_payments: [], sale_returns: [],
   subscription_payments: [{ id: 'pay0', shop_id: shopId, plan: 'control', months: 1, amount: 10000, status: 'confirmed', payment_method: 'Mobile Money', provider: 'mtn_momo', covered_from: iso(now - 10 * D).slice(0, 10), covered_to: iso(now + 20 * D).slice(0, 10), created_at: iso(now - 10 * D) }]
 };
 
@@ -80,13 +83,60 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
   register_app_device: () => ({ revoked: false }),
   create_staff_invite: () => 'NEW123',
   request_or_void_sale: () => (role === 'owner' || role === 'manager' ? 'voided' : 'requested'),
-  request_or_adjust_stock: () => (role === 'owner' || role === 'manager' ? 'applied' : 'requested'),
+  request_or_adjust_stock: body => {
+    if (role !== 'owner' && role !== 'manager') return 'requested';
+    const p = db.products.find(x => x.id === body.p_product_id) as { name: string; qty: number } | undefined;
+    if (p) {
+      const before = Number(p.qty || 0), delta = Number(body.p_qty_delta || 0);
+      p.qty = before + delta;
+      db.stock_adjustments.unshift({ id: `sa-${Date.now()}`, shop_id: shopId, product_id: body.p_product_id, product_name: p.name, qty_before: before, qty_delta: delta, qty_after: p.qty, reason: body.p_reason, created_at: new Date().toISOString(), requested_by_name: 'Demo user', applied_by_name: 'Demo user' });
+    }
+    return 'applied';
+  },
   hospitality_open_tab: () => 'tab-new',
   record_sale_cart_v60: body => {
     const parts = body.p_payments as { method: string; amount: number }[];
     const no = String(rpcAnswers.record_sale_cart_v48({ ...body, p_payment: parts.length > 1 ? 'Split' : parts[0].method }));
     if (parts.length > 1) for (const p of parts) db.sale_payments.unshift({ id: `sp-${no}-${p.method}`, shop_id: shopId, receipt_no: no, method: p.method, amount: p.amount, shift_id: 'sh1', created_at: new Date().toISOString() });
     return no;
+  },
+  record_sale_cart_v61: body => {
+    const parts = body.p_payments as { method: string; amount: number; reference?: string }[];
+    const no = String(rpcAnswers.record_sale_cart_v60(body));
+    const ref = parts.filter(p => p.reference).map(p => `${p.method === 'Bank' ? 'Bank' : 'MoMo'} ${p.reference}`).join(' · ') || null;
+    for (const s of db.sales) if (s.receipt_no === no) s.payment_ref = ref;
+    return no;
+  },
+  kivu_open_shift: body => {
+    const id = `sh-${Date.now()}`;
+    db.shifts.unshift({ id, shop_id: shopId, user_id: uid, employee_name: 'Demo user', opening_cash: Number(body.p_opening_cash || 0), status: 'open', opened_at: new Date().toISOString() });
+    return id;
+  },
+  kivu_create_products: body => {
+    const list = body.p_products as Record<string, unknown>[];
+    for (const p of list) {
+      const id = `p-new-${Math.random().toString(16).slice(2, 8)}`;
+      const qty = Number(p.opening_qty || 0);
+      db.products.push({ ...p, id, shop_id: shopId, qty });
+      if (qty > 0) db.stock_adjustments.unshift({ id: `sa-${id}`, shop_id: shopId, product_id: id, product_name: p.name, qty_before: 0, qty_delta: qty, qty_after: qty, reason: 'Opening stock', created_at: new Date().toISOString(), requested_by_name: 'Demo user', applied_by_name: 'Demo user' });
+    }
+    return { created: list.length, opening_applied: list.filter(p => Number(p.opening_qty) > 0).length, opening_requested: 0 };
+  },
+  kivu_record_sale_return: body => {
+    const sale = db.sales.find(s => s.id === body.p_sale_id) as Record<string, number | string | null> | undefined;
+    if (!sale) return null;
+    const qty = Number(body.p_qty);
+    const id = `ret-${Date.now()}`;
+    db.sale_returns.unshift({
+      id, shop_id: shopId, sale_id: sale.id, receipt_no: sale.receipt_no, product_id: sale.product_id, product_name: sale.product_name, qty,
+      refund_amount: Math.round((Number(sale.total) * qty) / Number(sale.qty)), refund_method: body.p_refund_method, refund_reference: body.p_refund_reference,
+      restocked: body.p_restock !== false, returned_cost: body.p_restock !== false ? Math.round((Number(sale.cost || 0) * qty) / Number(sale.qty)) : 0,
+      reason: body.p_reason, shift_id: body.p_refund_method === 'Cash' ? (db.shifts.find(s => s.status === 'open' && s.user_id === uid)?.id ?? null) : null,
+      created_by_name: 'Demo user', created_at: new Date().toISOString()
+    });
+    const p = db.products.find(x => x.id === sale.product_id) as { qty: number } | undefined;
+    if (p && body.p_restock !== false) p.qty += qty;
+    return id;
   },
   record_sale_cart_v48: body => {
     const no = `KV-${++receipt}`;
@@ -150,10 +200,18 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     mockCalls.push({ kind: 'rpc', name, body });
     // Lets the UI's error path be tested: an invite for a name containing "fail" is refused.
     if (name === 'create_staff_invite' && /fail/i.test(String(body.p_employee_name))) return json({ code: '42883', message: 'function gen_random_bytes(integer) does not exist', details: null, hint: 'No function matches the given name and argument types.' }, 404);
+    if (oldDb && need004.has(name)) return json({ code: 'PGRST202', message: `Could not find the function public.${name}`, details: null, hint: null }, 404);
     return json(rpcAnswers[name]?.(body) ?? null);
   }
   const table = url.pathname.replace('/rest/v1/', '');
   mockCalls.push({ kind: method, name: table, body: method === 'GET' ? undefined : body });
+  if (oldDb && table === 'sale_returns') return json({ code: 'PGRST205', message: "Could not find the table 'public.sale_returns' in the schema cache", details: null, hint: null }, 404);
+  // Inserts are kept and returned with an id, like Supabase with .select(); other writes are accepted.
+  if (method === 'POST') {
+    const added = (Array.isArray(body) ? body : [body]).map((r: Record<string, unknown>) => ({ id: `${table}-${Math.random().toString(16).slice(2, 8)}`, created_at: new Date().toISOString(), ...r }));
+    (db[table] ??= []).push(...added);
+    return json(added, 201);
+  }
   if (method !== 'GET') return json([], 201);
   let rowsOut = [...(db[table] ?? [])];
   for (const [k, v] of url.searchParams) {

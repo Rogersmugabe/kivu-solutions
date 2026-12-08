@@ -22,6 +22,18 @@ export async function rpc<T = unknown>(fn: string, args?: Record<string, unknown
   return data as T;
 }
 
+/** True when the database does not have this function yet (its migration has not been run). */
+export function isMissingFunction(error: unknown): boolean {
+  const e = error as { code?: string; message?: string; cause?: { code?: string } };
+  return e?.code === 'PGRST202' || e?.cause?.code === 'PGRST202' || /could not find the function/i.test(e?.message || '');
+}
+
+/** True when a table is not in the database (PostgREST PGRST205 / Postgres 42P01). */
+export function isMissingTable(error: unknown): boolean {
+  const e = error as { code?: string; message?: string };
+  return e?.code === 'PGRST205' || e?.code === '42P01' || /could not find the table|relation .* does not exist/i.test(e?.message || '');
+}
+
 /** Calls an Edge Function and throws the function's own error message on failure. */
 export async function callFunction<T = unknown>(name: string, body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body });

@@ -3,15 +3,15 @@ import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Minus, Plus, Trash2, PauseCircle, PlayCircle, ShoppingBag, Package, WifiOff, Printer, Banknote, Smartphone, Landmark, SplitSquareHorizontal } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
-import { useMyOpenShift, useProducts } from '@/data/hooks';
+import { useDbIntegrity, useMyOpenShift, useProducts } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
 import { Receipt, usePrint } from '@/components/print';
 import { BarcodeScannerButton } from '@/components/BarcodeScanner';
-import { Button, Card, Dialog, EmptyState, Field, MoneyInput, Notice, SearchInput, Spinner, cx } from '@/components/ui';
+import { Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, SearchInput, Spinner, cx } from '@/components/ui';
 import { formatAmount, money } from '@/lib/format';
 import { baseQty, baseUnit, bulkUnit, cartTotals, lineTotal, stockStatus, unitPrice, unitsInCart, unitsPerBulk, addSalePayments, type BillPayments, type CartLine, type PaymentMethod, type PaymentPart } from '@/lib/sales';
 import { loadCatalogue, newClientRef, offlineQueue, saveCatalogue, useOnlineStatus, useQueuedSales } from '@/lib/offline';
-import { rpc, rows, supabase } from '@/lib/supabase';
+import { isMissingFunction, rpc, rows, supabase } from '@/lib/supabase';
 import type { Product, Sale } from '@/lib/types';
 
 interface ParkedSale { id: string; note: string; lines: CartLine[]; discount: number; savedAt: string }
@@ -50,6 +50,8 @@ export default function Sell() {
   const [method, setMethod] = useState<PaymentMethod>('Cash');
   const [tendered, setTendered] = useState(0);
   const [split, setSplit] = useState({ cash: 0, momo: 0, bank: 0 });
+  // Mobile Money / bank transaction references, so non-cash sales can be matched to the statement.
+  const [refs, setRefs] = useState({ momo: '', bank: '' });
   const [receiptBills, setReceiptBills] = useState<BillPayments | undefined>();
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<Sale[] | null>(null);
@@ -79,6 +81,12 @@ export default function Sell() {
   // The database refuses discounts from cashiers, so they are not offered one.
   const canDiscount = role !== 'cashier';
   const change = tendered > 0 ? tendered - cashDue : 0;
+  // References are asked for only when the database can store them (migration 004).
+  const storesRefs = useDbIntegrity();
+  const needsMomoRef = storesRefs && (method === 'Mobile Money' || (method === 'Split' && split.momo > 0));
+  const needsBankRef = storesRefs && (method === 'Bank' || (method === 'Split' && split.bank > 0));
+  // Cashiers on plans with shifts sell only inside their own open shift (the database enforces it too, migration 005).
+  const needsShift = hasFeature('shifts') && role === 'cashier' && !myShift.isLoading && !myShift.data;
 
   function add(p: Product, mode: CartLine['unit_mode'] = 'base') {
     const step = mode === 'bulk' ? unitsPerBulk(p) : 1;
@@ -114,7 +122,7 @@ export default function Sell() {
   }
 
   function clearCart() {
-    setLines([]); setDiscount(0); setTendered(0); setSplit({ cash: 0, momo: 0, bank: 0 }); setMethod('Cash');
+    setLines([]); setDiscount(0); setTendered(0); setSplit({ cash: 0, momo: 0, bank: 0 }); setRefs({ momo: '', bank: '' }); setMethod('Cash');
   }
 
   function onSearchEnter() {
@@ -147,6 +155,7 @@ export default function Sell() {
 
   async function checkout() {
     if (!lines.length || busy) return;
+    if (needsShift) { toast('warning', 'Open your cash shift first', 'Sales must count toward your drawer.'); return; }
     if (method === 'Split' && splitSum !== totals.total) { toast('warning', 'The parts must add up to the total', `${money(splitSum)} entered, ${money(totals.total)} due.`); return; }
     if (cashDue > 0 && tendered > 0 && tendered < cashDue && !(await confirm({ title: 'Cash received is less than due', message: `Received ${money(tendered)}, due ${money(cashDue)}. Record the sale anyway?`, confirmLabel: 'Record sale' }))) return;
     for (const l of lines) {
@@ -154,9 +163,14 @@ export default function Sell() {
       if (p && unitsInCart(lines, p) > available(p)) { toast('warning', `Not enough ${p.name} in stock`); return; }
     }
     const items = lines.map(l => { const p = byId.get(l.product_id)!; return { ...l, unit_price: unitPrice(p, l.unit_mode), line_total: lineTotal(p, l) }; });
+    if (needsMomoRef && refs.momo.trim().length < 4) { toast('warning', 'Enter the Mobile Money transaction ID', 'It is on the customer’s payment SMS.'); return; }
+    if (needsBankRef && refs.bank.trim().length < 4) { toast('warning', 'Enter the bank or card reference'); return; }
+    const refFor = (m: PaymentPart['method']) => (m === 'Mobile Money' ? refs.momo.trim() : m === 'Bank' ? refs.bank.trim() : undefined);
+    // Cash goes through record_sale_cart_v48; Mobile Money, Bank and split sales carry their parts and
+    // references through record_sale_cart_v61 (migration 004), which checks them against the server total.
     const parts: PaymentPart[] = method === 'Split'
-      ? ([['Cash', split.cash], ['Mobile Money', split.momo], ['Bank', split.bank]] as const).filter(([, v]) => v > 0).map(([m, v]) => ({ method: m, amount: v }))
-      : [];
+      ? ([['Cash', split.cash], ['Mobile Money', split.momo], ['Bank', split.bank]] as const).filter(([, v]) => v > 0).map(([m, v]) => ({ method: m, amount: v, reference: refFor(m) }))
+      : method === 'Cash' ? [] : [{ method, amount: totals.total, reference: refFor(method) }];
     const payment = method === 'Split' ? 'Split' : method;
     const clientRef = newClientRef();
     setBusy(true);
@@ -168,13 +182,12 @@ export default function Sell() {
         toast('info', 'Saved on this device', 'No internet. The sale will sync automatically when you are back online.');
         return;
       }
-      // Split sales go through record_sale_cart_v60, which checks the parts against the server total.
       const receiptNo = parts.length
-        ? await rpc<string>('record_sale_cart_v60', { p_items: items, p_payments: parts, p_discount: totals.discount, p_client_ref: clientRef })
+        ? await recordWithParts(items, parts, payment, totals.discount, clientRef)
         : await rpc<string>('record_sale_cart_v48', { p_items: items, p_payment: payment, p_discount: totals.discount, p_customer_id: null, p_customer_name: null, p_client_ref: clientRef });
       const saleRows = await rows<Sale>(supabase.from('sales').select('*').eq('shop_id', shop.id).eq('receipt_no', receiptNo).order('created_at'));
       clearCart();
-      setReceiptBills(parts.length ? addSalePayments(new Map(), parts.map(p => ({ ...p, receipt_no: receiptNo }))) : undefined);
+      setReceiptBills(method === 'Split' ? addSalePayments(new Map(), parts.map(p => ({ ...p, receipt_no: receiptNo }))) : undefined);
       setReceipt(saleRows);
       void qc.invalidateQueries({ queryKey: ['sale_payments'] });
       void qc.invalidateQueries({ queryKey: ['products'] });
@@ -188,6 +201,19 @@ export default function Sell() {
     }
   }
 
+  /** Records a non-cash or split sale with its payment references. Until migration 004 is run the
+   *  references cannot be stored: the sale is still recorded the old way and the cashier is told. */
+  async function recordWithParts(items: unknown[], parts: PaymentPart[], payment: string, discount: number, clientRef: string): Promise<string> {
+    if (storesRefs) try {
+      return await rpc<string>('record_sale_cart_v61', { p_items: items, p_payments: parts, p_discount: discount, p_client_ref: clientRef });
+    } catch (err) {
+      if (!isMissingFunction(err)) throw err;
+      toast('warning', 'Payment reference not saved', 'The database cannot store references yet. The sale was recorded without it.');
+    }
+    if (parts.length > 1) return rpc<string>('record_sale_cart_v60', { p_items: items, p_payments: parts.map(({ method, amount }) => ({ method, amount })), p_discount: discount, p_client_ref: clientRef });
+    return rpc<string>('record_sale_cart_v48', { p_items: items, p_payment: payment, p_discount: discount, p_customer_id: null, p_customer_name: null, p_client_ref: clientRef });
+  }
+
   // F2 jumps to search, Ctrl+Enter charges.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -198,14 +224,12 @@ export default function Sell() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const needsShift = hasFeature('shifts') && role === 'cashier' && !myShift.isLoading && !myShift.data;
-
   return (
     <div className={cx('grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_400px] lg:pb-0 xl:grid-cols-[minmax(0,1fr)_440px]', lines.length > 0 && 'pb-20')}>
       <div className="min-w-0 space-y-4">
         {!online && <Notice tone="warn"><WifiOff className="mr-1.5 inline size-4" />You are offline. Sales are saved on this device and sync when the internet returns.</Notice>}
         {queued.length > 0 && <Notice tone={queued.some(q => q.status === 'failed') ? 'bad' : 'info'}>{queued.length} sale{queued.length === 1 ? '' : 's'} waiting to sync{queued.some(q => q.status === 'failed') ? ` — ${queued.filter(q => q.status === 'failed').length} rejected by the server (${queued.find(q => q.last_error)?.last_error})` : ''}.</Notice>}
-        {needsShift && <Notice tone="warn">You have no open cash shift. <Link to="/shifts" className="font-semibold underline">Open your shift</Link> so your sales count toward your drawer.</Notice>}
+        {needsShift && <Notice tone="bad">You have no open cash shift, so you cannot sell yet. <Link to="/shifts" className="font-semibold underline">Open your shift</Link> with your float first.</Notice>}
 
         <div className="flex gap-2">
           <div id="pos-search" className="min-w-0 flex-1" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onSearchEnter(); } }}>
@@ -310,6 +334,8 @@ export default function Sell() {
                   </p>
                 </div>
               )}
+              {needsMomoRef && <Field label="MoMo transaction ID" className="col-span-2"><Input value={refs.momo} onChange={e => setRefs(r => ({ ...r, momo: e.target.value }))} placeholder="From the payment SMS, e.g. 1234567890" inputMode="numeric" autoComplete="off" /></Field>}
+              {needsBankRef && <Field label="Bank / card reference" className="col-span-2"><Input value={refs.bank} onChange={e => setRefs(r => ({ ...r, bank: e.target.value }))} placeholder="Transfer or slip reference" autoComplete="off" /></Field>}
               {canDiscount && <Field label="Discount"><MoneyInput value={discount || ''} onChange={setDiscount} placeholder="0" /></Field>}
               {cashDue > 0 && <Field label="Cash received"><MoneyInput value={tendered || ''} onChange={setTendered} placeholder="0" /></Field>}
             </div>
@@ -332,7 +358,7 @@ export default function Sell() {
 
             <div className="flex gap-2">
               {lines.length > 0 && <Button onClick={clearCart} aria-label="Clear cart" icon={<Trash2 />} />}
-              <Button variant="money" size="lg" className="flex-1" disabled={!lines.length} loading={busy} onClick={checkout}>
+              <Button variant="money" size="lg" className="flex-1" disabled={!lines.length || needsShift} loading={busy} onClick={checkout}>
                 Charge {money(totals.total)}
               </Button>
             </div>
