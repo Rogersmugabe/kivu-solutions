@@ -6,3 +6,6 @@ coverage/
 
 # Supabase CLI local cache
 supabase/.temp/
+
+# Local database backups (may contain private details)
+supabase/backups/
