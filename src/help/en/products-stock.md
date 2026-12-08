@@ -9,6 +9,25 @@
 - Editing a product never changes its quantity. Quantities change only through sales and stock movements, so every unit is accounted for.
 - Stock clerks see quantities and selling prices, but not costs or margins.
 
+## Portions (selling part of a product)
+
+Some things are bought whole but sold in parts: a chicken sold whole, by the half or by the leg, or a bottle of spirits sold by the tot. Kivu keeps the stock on the **whole item** and sells the parts as **portions**.
+
+1. Keep the whole item as a normal product (for example *Whole chicken*, cost 4,000, stock 3).
+2. **Add product** for each part: *Chicken leg*, price 3,500. Under **Sold as a portion of**, choose *Whole chicken* and enter **One Whole chicken makes 4**.
+3. Done. The portion has its own price and barcode and appears at the till and on table bills.
+
+What happens:
+
+- Selling one leg takes ¼ chicken off the stock (3 → 2¾). A half chicken takes ½.
+- The portion shows how many are left (2¾ chickens = 11 legs). Products marks it *Portion · ¼ of Whole chicken*.
+- Its cost is the whole item's cost ÷ 4, so profit in Reports is right. When a delivery changes the chicken's cost, the portions follow.
+- Deliveries, stock counts and adjustments are recorded on the whole item. Portions are left out of the stock value and low-stock counts, so nothing is counted twice.
+- A void or refund of a leg puts ¼ chicken back.
+- Kivu never sells more than the whole item's stock, even when legs and halves are in the same cart.
+
+Only owners and managers set portions. A product that already has stock of its own must be brought to 0 with a stock adjustment before it can become a portion. Choose *Not a portion* to turn it back into a normal product.
+
 ## Stock movements
 
 **Stock movements** is the record of every unit in and out of the business:

@@ -1,3 +1,4 @@
+import { stockItems } from '@/lib/portions';
 import { useMemo, useState, type FormEvent } from 'react';
 import { ArrowDownLeft, ArrowUpRight, PackagePlus, SlidersHorizontal, ArrowLeftRight } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -98,7 +99,8 @@ export default function Stock() {
     (dialog === 'receive' ? receive : adjust).mutate(undefined as never, { onSuccess: () => setDialog(null) });
   }
 
-  const productOptions = (products.data ?? []).map(p => <option key={p.id} value={p.id}>{p.name} — {Number(p.qty)} {baseUnit(p).toLowerCase()} in stock</option>);
+  // Portions hold no stock of their own: deliveries and counts go on the whole item (migration 013).
+  const productOptions = stockItems(products.data ?? []).map(p => <option key={p.id} value={p.id}>{p.name} — {+Number(p.qty).toFixed(2)} {baseUnit(p).toLowerCase()} in stock</option>);
   const loading = products.isLoading || purchases.isLoading || adjustments.isLoading || sales.isLoading;
 
   return (
@@ -174,7 +176,7 @@ export default function Stock() {
               <Select value={form.productId} onChange={e => setForm(f => ({ ...f, productId: e.target.value, unit: 'base' }))} required className="min-w-0 flex-1">
                 <option value="">Choose a product…</option>{productOptions}
               </Select>
-              <BarcodeScannerButton label="" onScan={code => { const p = (products.data ?? []).find(x => (x.barcode || '').trim() === code); if (p) setForm(f => ({ ...f, productId: p.id })); }} />
+              <BarcodeScannerButton label="" onScan={code => { const p = stockItems(products.data ?? []).find(x => (x.barcode || '').trim() === code); if (p) setForm(f => ({ ...f, productId: p.id })); }} />
             </div>
           </Field>
           {dialog === 'adjust' && (

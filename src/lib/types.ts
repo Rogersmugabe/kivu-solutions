@@ -54,6 +54,11 @@ export interface Product {
   expiry_reminder_days?: number | null;
   /** Shop & bar businesses: which section sells it (migration 011). */
   section?: Section | null;
+  /** Portions (migration 013): the whole item this is sold from, e.g. a chicken leg from a whole
+   *  chicken. Its qty then shows how many portions the whole item's stock makes. */
+  portion_of?: string | null;
+  /** How many of this portion one whole item makes (a chicken makes 4 legs). */
+  portions_per_parent?: number | null;
 }
 
 export interface Sale {

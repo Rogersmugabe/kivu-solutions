@@ -107,6 +107,11 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
   - `012_kitchen_order_status.sql` — kitchen orders go Sent → Seen → Ready → Served, each step with who
     and when; waiters may mark orders served; order items join Supabase Realtime so the kitchen hears
     new orders and waiters hear ready ones at once.
+  - `013_portions.sql` — portion products (a chicken leg from a whole chicken, a tot from a bottle):
+    stock stays on the whole item, each portion has its own price, and selling, voiding or returning
+    a portion moves 1/N of the whole item. The database refuses overselling and keeps each portion's
+    cost at the whole item's cost ÷ N. Owners and managers link portions with `kivu_set_portion`.
+    **Not run yet.**
 - Migrations 004–010 were run on the live database on 2026-12-08, and 011–012 on 2026-12-09
   (a backup was taken first; backups stay on the owner's computer, not in Git).
 - `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).

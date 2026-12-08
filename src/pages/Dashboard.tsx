@@ -1,3 +1,4 @@
+import { stockItems } from '@/lib/portions';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { TrendingUp, TrendingDown, ReceiptText, Wallet, Coins, AlertTriangle, ShieldCheck, Package } from 'lucide-react';
@@ -97,8 +98,9 @@ export default function Dashboard() {
     };
   }, [sales.data, expenses.data, returns.data, bills]);
 
-  const lowStock = (products.data ?? []).filter(p => stockStatus(p) !== 'ok').sort((a, b) => Number(a.qty) - Number(b.qty));
-  const stockValue = (products.data ?? []).reduce((a, p) => a + Math.max(0, Number(p.qty)) * Number(p.cost || 0), 0);
+  // Portions show their whole item's stock, so they are left out (migration 013).
+  const lowStock = stockItems(products.data ?? []).filter(p => stockStatus(p) !== 'ok').sort((a, b) => Number(a.qty) - Number(b.qty));
+  const stockValue = stockItems(products.data ?? []).reduce((a, p) => a + Math.max(0, Number(p.qty)) * Number(p.cost || 0), 0);
   const pending = (approvals.data ?? []).filter(a => a.status === 'pending');
   const firstName = (profile.full_name || '').split(' ')[0];
 

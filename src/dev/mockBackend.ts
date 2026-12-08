@@ -92,6 +92,37 @@ for (let d = 0; d < 14; d++) for (let k = 0; k < 3 + (d % 4); k++) {
   db.sales.push({ id: `s-${d}-${k}`, shop_id: shopId, receipt_no: `KV-${++receipt}`, product_id: p.id, product_name: p.name, qty, entered_qty: qty, sold_unit: 'Piece', total: qty * p.price, cost: qty * p.cost, discount: 0, payment: pays[(d + k) % pays.length], section: shopBar ? (SAMPLE_SECTIONS[p.id] ?? (k % 2 ? 'bar' : 'shop')) : null, status: d === 2 && k === 0 ? 'voided' : 'completed', void_reason: d === 2 && k === 0 ? 'Customer changed mind' : null, created_at: iso(now - d * D - k * 2 * H - 30 * 60_000), user_id: uid, employee_name: 'Aline Uwase', shift_id: d === 0 ? 'sh1' : null });
 }
 
+// Portions (migration 013): a whole chicken sold whole, by the half or by the leg. Added after the
+// sample sales so those stay the same.
+type MockProduct = { id: string; name: string; qty: number; cost: number; portion_of?: string | null; portions_per_parent?: number | null };
+db.products.push(
+  P('p-009', 'Whole chicken', 'Kitchen', 3, 4000, 12000, 2, { units_per_bulk: 1, base_unit: 'Chicken' }),
+  P('p-010', 'Half chicken', 'Kitchen', 0, 0, 6500, 2, { units_per_bulk: 1, portion_of: 'p-009', portions_per_parent: 2 }),
+  P('p-011', 'Chicken leg', 'Kitchen', 0, 0, 3500, 4, { units_per_bulk: 1, portion_of: 'p-009', portions_per_parent: 4 })
+);
+for (const p of db.products.slice(-3) as { section?: string }[]) p.section = shopBar ? 'bar' : 'both';
+/** Same as the kivu_portion_stock / kivu_portion_follow triggers: portions show their whole item's stock × N. */
+function syncPortions() {
+  for (const p of db.products as MockProduct[]) {
+    if (!p.portion_of) continue;
+    const whole = db.products.find(x => x.id === p.portion_of) as MockProduct | undefined;
+    p.qty = Math.round(Number(whole?.qty || 0) * Number(p.portions_per_parent) * 10000) / 10000;
+    p.cost = Math.round(Number(whole?.cost || 0) / Number(p.portions_per_parent));
+  }
+}
+/** A stock change on a portion lands on its whole item; stock never goes below zero. */
+function moveStock(p: MockProduct | undefined, delta: number) {
+  if (!p) return;
+  if (p.portion_of) {
+    const whole = db.products.find(x => x.id === p.portion_of) as MockProduct;
+    const after = Number(whole.qty) + Math.trunc((delta / Number(p.portions_per_parent)) * 1e6) / 1e6;
+    if (after < 0) throw new Error(`Not enough stock for ${p.name}`);
+    whole.qty = after;
+  } else p.qty = Number(p.qty) + delta;
+  syncPortions();
+}
+syncPortions();
+
 export const mockCalls: { kind: string; name: string; body?: unknown }[] = [];
 (window as unknown as { __mockCalls: typeof mockCalls; __mockDb: typeof db }).__mockCalls = mockCalls;
 (window as unknown as { __mockDb: typeof db }).__mockDb = db;
@@ -125,10 +156,10 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
   request_or_void_sale: () => (role === 'owner' || role === 'manager' ? 'voided' : 'requested'),
   request_or_adjust_stock: body => {
     if (role !== 'owner' && role !== 'manager') return 'requested';
-    const p = db.products.find(x => x.id === body.p_product_id) as { name: string; qty: number } | undefined;
+    const p = db.products.find(x => x.id === body.p_product_id) as (MockProduct & { name: string }) | undefined;
     if (p) {
       const before = Number(p.qty || 0), delta = Number(body.p_qty_delta || 0);
-      p.qty = before + delta;
+      moveStock(p, delta);
       db.stock_adjustments.unshift({ id: `sa-${Date.now()}`, shop_id: shopId, product_id: body.p_product_id, product_name: p.name, qty_before: before, qty_delta: delta, qty_after: p.qty, reason: body.p_reason, created_at: new Date().toISOString(), requested_by_name: 'Demo user', applied_by_name: 'Demo user' });
     }
     return 'applied';
@@ -234,11 +265,25 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
       if (shopBar && staff !== 'both' && sec !== staff) throw new Error(`${p?.name ?? 'This item'} is sold in the ${sec === 'bar' ? 'Bar' : 'Shop'} section. You work in the ${staff === 'bar' ? 'Bar' : 'Shop'} section only.`);
     }
     for (const it of items) {
-      const p = db.products.find(x => x.id === it.product_id) as { name: string; qty: number; section?: string } | undefined;
-      if (p) p.qty -= it.entered_qty;
-      db.sales.unshift({ id: `new-${no}-${it.product_id}`, shop_id: shopId, receipt_no: no, product_id: it.product_id, product_name: p?.name ?? 'Item', qty: it.entered_qty, entered_qty: it.entered_qty, total: it.line_total, cost: 0, payment: body.p_payment, section: sectionFor(p), status: 'completed', created_at: new Date().toISOString(), employee_name: 'Demo user', user_id: uid, shift_id: 'sh1' });
+      const p = db.products.find(x => x.id === it.product_id) as { name: string; qty: number; cost?: number; section?: string } | undefined;
+      moveStock(p as MockProduct | undefined, -it.entered_qty);
+      db.sales.unshift({ id: `new-${no}-${it.product_id}`, shop_id: shopId, receipt_no: no, product_id: it.product_id, product_name: p?.name ?? 'Item', qty: it.entered_qty, entered_qty: it.entered_qty, total: it.line_total, cost: Math.round(Number(it.entered_qty) * Number(p?.cost || 0)), payment: body.p_payment, section: sectionFor(p), status: 'completed', created_at: new Date().toISOString(), employee_name: 'Demo user', user_id: uid, shift_id: 'sh1' });
     }
     return no;
+  },
+  kivu_set_portion: body => {
+    if (role !== 'owner' && role !== 'manager') throw new Error('Only the owner or a manager can set portions');
+    const p = db.products.find(x => x.id === body.p_product_id) as MockProduct | undefined;
+    if (!p) throw new Error('Product not found');
+    if (!body.p_parent_id) { Object.assign(p, { portion_of: null, portions_per_parent: null, qty: 0 }); return null; }
+    const parent = db.products.find(x => x.id === body.p_parent_id) as MockProduct | undefined;
+    if (!parent) throw new Error('Whole item not found');
+    if (parent.portion_of) throw new Error(`${parent.name} is itself a portion. Choose the whole item.`);
+    if ((db.products as MockProduct[]).some(x => x.portion_of === p.id)) throw new Error(`${p.name} has portions of its own, so it cannot be a portion.`);
+    if (!p.portion_of && Number(p.qty) !== 0) throw new Error(`${p.name} still has ${p.qty} in stock of its own. Bring its stock to 0 with a stock adjustment first, so nothing is counted twice.`);
+    Object.assign(p, { portion_of: parent.id, portions_per_parent: Number(body.p_per_parent) });
+    syncPortions();
+    return null;
   },
   kivu_set_product_section: body => {
     let n = 0;

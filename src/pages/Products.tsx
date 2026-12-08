@@ -11,16 +11,20 @@ import { isMissingFunction, rpc, supabase } from '@/lib/supabase';
 import type { Product, Section } from '@/lib/types';
 import { isShopBar } from '@/lib/access';
 import { SECTION_LABELS, SECTION_OPTIONS, productSection } from '@/lib/sections';
+import { isPortion, portionCost, portionLabel, portionsLeft, stockItems, wholeItemChoices } from '@/lib/portions';
 
 interface Draft {
   name: string; category: string; barcode: string; base_unit: string; bulk_unit: string; units_per_bulk: number;
   cost: number; price: number; low_stock: number; qty: number; expiry_date: string; preferred_supplier_id: string; section: Section;
+  /** Portions (migration 013): the whole item it is sold from, and how many one whole item makes. */
+  portion_of: string; per_parent: number;
 }
-const emptyDraft: Draft = { name: '', category: '', barcode: '', base_unit: 'Piece', bulk_unit: 'Carton', units_per_bulk: 1, cost: 0, price: 0, low_stock: 5, qty: 0, expiry_date: '', preferred_supplier_id: '', section: 'both' };
+const emptyDraft: Draft = { name: '', category: '', barcode: '', base_unit: 'Piece', bulk_unit: 'Carton', units_per_bulk: 1, cost: 0, price: 0, low_stock: 5, qty: 0, expiry_date: '', preferred_supplier_id: '', section: 'both', portion_of: '', per_parent: 4 };
 const toDraft = (p: Product): Draft => ({
   name: p.name, category: p.category || '', barcode: p.barcode || '', base_unit: baseUnit(p), bulk_unit: bulkUnit(p), units_per_bulk: unitsPerBulk(p),
   cost: Number(p.cost || 0), price: Number(p.price || 0), low_stock: Number(p.low_stock || 0), qty: Number(p.qty || 0),
-  expiry_date: p.expiry_date || '', preferred_supplier_id: p.preferred_supplier_id || '', section: productSection(p)
+  expiry_date: p.expiry_date || '', preferred_supplier_id: p.preferred_supplier_id || '', section: productSection(p),
+  portion_of: p.portion_of || '', per_parent: Number(p.portions_per_parent || 4)
 });
 
 /** A new product as kivu_create_products() takes it (supabase/migrations/004). */
@@ -88,21 +92,37 @@ export default function Products() {
     if (status !== 'all' && stockStatus(p) !== status && !(status === 'low' && stockStatus(p) === 'out')) return false;
     return !q || p.name.toLowerCase().includes(q) || (p.barcode || '').includes(q) || (p.category || '').toLowerCase().includes(q);
   });
-  const value = list.reduce((a, p) => a + Math.max(0, Number(p.qty)) * Number(p.cost || 0), 0);
-  const lowCount = list.filter(p => stockStatus(p) === 'low').length;
-  const outCount = list.filter(p => stockStatus(p) === 'out').length;
+  // Portions show the stock of their whole item, so they are left out of the totals.
+  const own = stockItems(list);
+  const value = own.reduce((a, p) => a + Math.max(0, Number(p.qty)) * Number(p.cost || 0), 0);
+  const lowCount = own.filter(p => stockStatus(p) === 'low').length;
+  const outCount = own.filter(p => stockStatus(p) === 'out').length;
+  const byId = useMemo(() => new Map(list.map(p => [p.id, p])), [list]);
+  const portionCount = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of list) if (p.portion_of) m.set(p.portion_of, (m.get(p.portion_of) ?? 0) + 1);
+    return m;
+  }, [list]);
 
   const save = useAction(async ({ d, product }: { d: Draft; product: Product | null }) => {
     if (!d.name.trim()) throw new Error('Enter a product name.');
     if (d.price <= 0) throw new Error('Enter a selling price.');
+    if (d.portion_of && !(d.per_parent > 0)) throw new Error('Say how many portions one whole item makes.');
     const extras = { category: d.category.trim() || null };
     if (!product) {
       const { requested } = await createProducts(shop.id, [{
         name: d.name.trim(), price: d.price, cost: d.cost, low_stock: d.low_stock, category: extras.category, barcode: d.barcode.trim() || null,
         base_unit: d.base_unit.trim() || 'Piece', bulk_unit: d.bulk_unit.trim() || 'Carton', units_per_bulk: Math.max(1, d.units_per_bulk),
-        expiry_date: d.expiry_date || null, preferred_supplier_id: d.preferred_supplier_id || null, opening_qty: Math.max(0, Math.round(d.qty)),
+        expiry_date: d.expiry_date || null, preferred_supplier_id: d.preferred_supplier_id || null, opening_qty: d.portion_of ? 0 : Math.max(0, Math.round(d.qty)),
         ...(hybrid ? { section: d.section } : {})
       }], audit);
+      if (d.portion_of) {
+        const { data } = await supabase.from('products').select('id').eq('shop_id', shop.id).eq('name', d.name.trim()).order('created_at', { ascending: false }).limit(1);
+        const id = (data as { id: string }[] | null)?.[0]?.id;
+        if (!id) throw new Error('The product was added, but could not be found to set it as a portion. Edit it to finish.');
+        await rpc('kivu_set_portion', { p_product_id: id, p_parent_id: d.portion_of, p_per_parent: d.per_parent });
+        return `Portion added: ${portionLabel({ portions_per_parent: d.per_parent }, byId.get(d.portion_of))}`;
+      }
       return `Product added${openingNote(requested)}`;
     }
     await rpc('update_product_details_v44', {
@@ -113,6 +133,9 @@ export default function Products() {
     if ((d.barcode.trim() || null) !== (product.barcode || null)) await rpc('update_product_barcode', { p_product_id: product.id, p_barcode: d.barcode.trim() || null });
     await supabase.from('products').update(extras).eq('id', product.id);
     if (hybrid && d.section !== productSection(product)) await rpc('kivu_set_product_section', { p_product_ids: [product.id], p_section: d.section });
+    if ((d.portion_of || null) !== (product.portion_of || null) || (d.portion_of && d.per_parent !== Number(product.portions_per_parent))) {
+      await rpc('kivu_set_portion', { p_product_id: product.id, p_parent_id: d.portion_of || null, p_per_parent: d.portion_of ? d.per_parent : null });
+    }
     return 'Product updated';
   }, { invalidate: ['products', 'stock_adjustments', 'approval_requests'], success: r => r });
 
@@ -206,12 +229,16 @@ export default function Products() {
                     <tr key={p.id} className="hover:bg-zinc-50/70">
                       <td className="td">
                         <p className="font-medium">{p.name}{hybrid && <Badge tone={productSection(p) === 'bar' ? 'info' : 'neutral'} className="ml-2 align-middle">{productSection(p) === 'both' ? 'Shop & bar' : SECTION_LABELS[productSection(p)]}</Badge>}</p>
+                        {isPortion(p) && <p className="text-xs font-medium text-brand-700">Portion · {portionLabel(p, byId.get(p.portion_of!))}</p>}
+                        {portionCount.get(p.id) ? <p className="text-xs font-medium text-brand-700">Sold whole and in {portionCount.get(p.id)} portion{portionCount.get(p.id) === 1 ? '' : 's'}</p> : null}
                         <p className="text-xs text-zinc-500">{p.barcode ? <span className="font-mono">{p.barcode}</span> : 'No barcode'}{p.expiry_date ? ` · Expires ${formatDate(p.expiry_date)}` : ''}</p>
                       </td>
                       <td className="td text-zinc-600">{p.category || '—'}</td>
                       <td className="td text-right">
-                        <Badge tone={st === 'out' ? 'bad' : st === 'low' ? 'warn' : 'good'}>{Number(p.qty)} {baseUnit(p).toLowerCase()}</Badge>
-                        {unitsPerBulk(p) > 1 && <p className="mt-0.5 text-xs text-zinc-500 tabular">{(Number(p.qty) / unitsPerBulk(p)).toFixed(1)} {bulkUnit(p).toLowerCase()}</p>}
+                        {isPortion(p)
+                          ? <><Badge tone={portionsLeft(p) <= 0 ? 'bad' : 'neutral'}>{portionsLeft(p)} left</Badge><p className="mt-0.5 text-xs text-zinc-500">from {byId.get(p.portion_of!)?.name ?? 'whole item'}</p></>
+                          : <Badge tone={st === 'out' ? 'bad' : st === 'low' ? 'warn' : 'good'}>{+Number(p.qty).toFixed(2)} {baseUnit(p).toLowerCase()}</Badge>}
+                        {!isPortion(p) && unitsPerBulk(p) > 1 && <p className="mt-0.5 text-xs text-zinc-500 tabular">{(Number(p.qty) / unitsPerBulk(p)).toFixed(1)} {bulkUnit(p).toLowerCase()}</p>}
                       </td>
                       {seeMoney && <td className="td text-right tabular text-zinc-600">{money(p.cost)}</td>}
                       <td className="td text-right font-medium tabular">{money(p.price)}</td>
@@ -246,15 +273,19 @@ export default function Products() {
             <div className="flex gap-2"><Input value={draft.barcode} onChange={e => set('barcode', e.target.value)} placeholder="Scan or type" className="font-mono" /><BarcodeScannerButton onScan={code => set('barcode', code)} label="" /></div>
           </Field>
           <Field label="Selling price (per base unit)"><MoneyInput value={draft.price} onChange={v => set('price', v)} /></Field>
-          <Field label="Cost price (per base unit)" hint="Used for profit and stock value."><MoneyInput value={draft.cost} onChange={v => set('cost', v)} /></Field>
+          {draft.portion_of
+            ? <Field label="Cost price" hint={`Follows ${byId.get(draft.portion_of)?.name ?? 'the whole item'}: its cost ÷ ${draft.per_parent}.`}><Input value={money(portionCost(byId.get(draft.portion_of), draft.per_parent))} readOnly disabled /></Field>
+            : <Field label="Cost price (per base unit)" hint="Used for profit and stock value."><MoneyInput value={draft.cost} onChange={v => set('cost', v)} /></Field>}
           <Field label="Base unit" hint="How you sell one item."><Input value={draft.base_unit} onChange={e => set('base_unit', e.target.value)} placeholder="Piece, Bottle, Kg" /></Field>
           <Field label="Bulk unit" hint="How you buy in bulk."><Input value={draft.bulk_unit} onChange={e => set('bulk_unit', e.target.value)} placeholder="Carton, Crate" /></Field>
           <Field label="Base units per bulk unit"><Input type="number" min={1} value={draft.units_per_bulk} onChange={e => set('units_per_bulk', Math.max(1, Math.floor(Number(e.target.value) || 1)))} /></Field>
           <Field label="Low-stock alert at" hint="In base units."><Input type="number" min={0} value={draft.low_stock} onChange={e => set('low_stock', Math.max(0, Number(e.target.value) || 0))} /></Field>
           <Field label="Expiry date"><Input type="date" value={draft.expiry_date} onChange={e => set('expiry_date', e.target.value)} /></Field>
-          {editing === 'new' && <Field label="Opening stock" hint="Units you already have. Recorded as an opening-stock movement; later changes go through Stock movements."><Input type="number" min={0} value={draft.qty} onChange={e => set('qty', Math.max(0, Number(e.target.value) || 0))} /></Field>}
-          {editing !== 'new' && editing && <Notice className="sm:col-span-2">Stock quantity ({Number(editing.qty)} {baseUnit(editing).toLowerCase()}) changes only through Stock movements, so every change is recorded.</Notice>}
-          {(suppliers.data?.length ?? 0) > 0 && (
+          {editing === 'new' && !draft.portion_of && <Field label="Opening stock" hint="Units you already have. Recorded as an opening-stock movement; later changes go through Stock movements."><Input type="number" min={0} value={draft.qty} onChange={e => set('qty', Math.max(0, Number(e.target.value) || 0))} /></Field>}
+          {editing !== 'new' && editing && !draft.portion_of && !isPortion(editing) && <Notice className="sm:col-span-2">Stock quantity ({Number(editing.qty)} {baseUnit(editing).toLowerCase()}) changes only through Stock movements, so every change is recorded.</Notice>}
+          <PortionFields draft={draft} set={set} choices={wholeItemChoices(list, editing === 'new' ? null : editing)} byId={byId}
+            locked={editing !== 'new' && !!editing && !!portionCount.get(editing.id)} />
+          {(suppliers.data?.length ?? 0) > 0 && !draft.portion_of && (
             <Field label="Preferred supplier">
               <Select value={draft.preferred_supplier_id} onChange={e => set('preferred_supplier_id', e.target.value)}>
                 <option value="">None</option>
@@ -285,5 +316,34 @@ export default function Products() {
         </div>
       </Dialog>
     </>
+  );
+}
+
+/** "Sold as a portion": link this product to the whole item it is cut or poured from. */
+function PortionFields({ draft, set, choices, byId, locked }: {
+  draft: Draft; set: <K extends keyof Draft>(k: K, v: Draft[K]) => void; choices: Product[]; byId: Map<string, Product>; locked: boolean;
+}) {
+  const parent = draft.portion_of ? byId.get(draft.portion_of) : undefined;
+  if (locked) return <Notice className="sm:col-span-2">Other products are sold as portions of this one, so it holds the stock for them. Selling one of them takes its share off this product's stock.</Notice>;
+  return (
+    <div className="grid gap-4 rounded-xl border border-zinc-200 p-4 sm:col-span-2 sm:grid-cols-2">
+      <Field label="Sold as a portion of" hint="For example a chicken leg from a whole chicken, or a tot from a bottle. Leave empty for a normal product.">
+        <Select value={draft.portion_of} onChange={e => set('portion_of', e.target.value)}>
+          <option value="">Not a portion (has its own stock)</option>
+          {choices.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </Select>
+      </Field>
+      {draft.portion_of && (
+        <Field label={`One ${parent?.name ?? 'whole item'} makes`} hint={`Selling one takes ${portionLabel({ portions_per_parent: draft.per_parent }, parent)} off its stock.`}>
+          <Input type="number" min={1} step="any" value={draft.per_parent} onChange={e => set('per_parent', Math.max(0, Number(e.target.value) || 0))} />
+        </Field>
+      )}
+      {draft.portion_of && parent && (
+        <p className="text-[13px] text-zinc-600 sm:col-span-2">
+          Stock stays on <b>{parent.name}</b> ({+Number(parent.qty).toFixed(2)} now = {Math.floor(Number(parent.qty) * (draft.per_parent || 0) + 1e-6)} of these).
+          Deliveries and stock counts are recorded on {parent.name}.
+        </p>
+      )}
+    </div>
   );
 }

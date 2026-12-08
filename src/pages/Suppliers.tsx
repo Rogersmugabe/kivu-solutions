@@ -1,3 +1,4 @@
+import { stockItems } from '@/lib/portions';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Plus, Truck, Trash2, Wallet, Pencil } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
@@ -172,7 +173,7 @@ export default function Suppliers() {
               const p = productMap.get(l.product_id);
               return (
                 <div key={i} className="grid gap-2 rounded-xl border border-zinc-200 p-3 sm:grid-cols-[minmax(0,2fr)_90px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
-                  <Field label="Product"><Select value={l.product_id} onChange={e => setLine(i, { product_id: e.target.value, unit_mode: 'base' })} required><option value="">Choose…</option>{(products.data ?? []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
+                  <Field label="Product"><Select value={l.product_id} onChange={e => setLine(i, { product_id: e.target.value, unit_mode: 'base' })} required><option value="">Choose…</option>{stockItems(products.data ?? []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
                   <Field label="Qty"><Input type="number" min={0.001} step="any" value={l.entered_qty} onChange={e => setLine(i, { entered_qty: Number(e.target.value) })} /></Field>
                   <Field label="Unit"><Select value={l.unit_mode} onChange={e => setLine(i, { unit_mode: e.target.value as Line['unit_mode'] })} disabled={!p || unitsPerBulk(p) <= 1}>
                     <option value="base">{p ? baseUnit(p) : 'Base unit'}</option>{p && unitsPerBulk(p) > 1 && <option value="bulk">{bulkUnit(p)} ({unitsPerBulk(p)})</option>}

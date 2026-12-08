@@ -51,12 +51,33 @@ export default function Sell() {
   const section = hybrid ? till : undefined;
   const products = useMemo(() => (hybrid ? catalogue.filter(p => soldIn(p, till)) : catalogue), [catalogue, hybrid, till]);
   const [offlineSold, setOfflineSold] = useState<Record<string, number>>({});
-  const available = (p: Product) => Number(p.qty || 0) - (offlineSold[p.id] || 0);
   const byId = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
 
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [lines, setLines] = useState<CartLine[]>([]);
+  // Portions (migration 013) share their whole item's stock: a leg and a half chicken in one cart
+  // both come out of the same chickens, so each one's availability counts what the others take.
+  const sharing = useMemo(() => {
+    const groups = new Map<string, Product[]>();
+    for (const p of catalogue) if (p.portion_of) groups.set(p.portion_of, [...(groups.get(p.portion_of) ?? []), p]);
+    return groups;
+  }, [catalogue]);
+  const wholeOf = (p: Product) => p.portion_of ?? p.id;
+  const share = (p: Product) => (p.portion_of ? 1 / Number(p.portions_per_parent || 1) : 1);
+  const available = (p: Product) => {
+    const own = Number(p.qty || 0) - (offlineSold[p.id] || 0);
+    const wholeId = wholeOf(p);
+    const group = sharing.get(wholeId);
+    const whole = catalogue.find(x => x.id === wholeId);
+    if (!group || !whole) return own;
+    let wholeLeft = Number(whole.qty || 0);
+    for (const q of [whole, ...group]) {
+      wholeLeft -= (offlineSold[q.id] || 0) * share(q);
+      if (q.id !== p.id) wholeLeft -= unitsInCart(lines, q) * share(q);
+    }
+    return p.portion_of ? Math.max(0, Math.floor(wholeLeft / share(p) + 1e-6)) : Math.max(0, +wholeLeft.toFixed(4));
+  };
   const [discount, setDiscount] = useState(0);
   const [method, setMethod] = useState<PaymentMethod>('Cash');
   const [tendered, setTendered] = useState(0);

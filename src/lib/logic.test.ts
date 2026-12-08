@@ -6,6 +6,7 @@ import { parseCsv } from './csv';
 import { sectionTotals, soldIn, tillSections } from './sections';
 import { shiftTotals } from './shifts';
 import { defaultAlertMode, kitchenTickets, orderChanges, orderStage } from './orders';
+import { portionCost, portionFraction, portionLabel, portionsLeft, stockItems, wholeItemChoices, wholeItemDemand } from './portions';
 import type { Expense, HospitalityItem, HospitalityPayment, HospitalityTab, Product, Sale, SalePayment, SaleReturn, Shift, Shop } from './types';
 
 const product = (over: Partial<Product> = {}): Product => ({ id: 'p1', shop_id: 's', name: 'Primus', qty: 48, cost: 700, price: 1000, low_stock: 10, units_per_bulk: 12, ...over });
@@ -292,5 +293,37 @@ describe('Kitchen order status (migration 012)', () => {
     expect(defaultAlertMode('kitchen')).toBe('new');
     expect(defaultAlertMode('waiter')).toBe('ready');
     expect(defaultAlertMode('owner')).toBe('off');
+  });
+});
+
+describe('Portions (migration 013)', () => {
+  const chicken = product({ id: 'w', name: 'Whole chicken', qty: 3, cost: 4000, price: 12000 });
+  const leg = product({ id: 'l', name: 'Chicken leg', qty: 12, cost: 1000, price: 3500, portion_of: 'w', portions_per_parent: 4 });
+  const half = product({ id: 'h', name: 'Half chicken', qty: 4.5, cost: 2000, price: 6500, portion_of: 'w', portions_per_parent: 2 });
+
+  it('leaves portions out of stock totals and deliveries', () => {
+    expect(stockItems([chicken, leg, half]).map(p => p.id)).toEqual(['w']);
+  });
+
+  it('counts whole portions left and labels them', () => {
+    expect(portionsLeft(half)).toBe(4);
+    expect(portionsLeft({ qty: 2.99 })).toBe(2);
+    expect(portionsLeft({ qty: 2.9999999 })).toBe(3); // rounding noise, not a missing portion
+    expect(portionsLeft({ qty: 3.0000001 })).toBe(3);
+    expect(portionFraction(4)).toBe('¼');
+    expect(portionFraction(12)).toBe('1/12');
+    expect(portionLabel(leg, chicken)).toBe('¼ of Whole chicken');
+    expect(portionCost(chicken, 3)).toBe(1333);
+  });
+
+  it('adds what a cart takes from each whole item', () => {
+    const d = wholeItemDemand([{ product: leg, baseQty: 2 }, { product: half, baseQty: 1 }, { product: chicken, baseQty: 1 }, { product: product({ id: 'x' }), baseQty: 5 }]);
+    expect(d.get('w')).toBe(2);
+    expect(d.get('x')).toBe(5);
+  });
+
+  it('only offers whole items that are not portions or the product itself', () => {
+    expect(wholeItemChoices([chicken, leg, half], leg).map(p => p.id)).toEqual(['w']);
+    expect(wholeItemChoices([chicken, leg, half], chicken).map(p => p.id)).toEqual([]);
   });
 });
