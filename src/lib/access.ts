@@ -66,19 +66,26 @@ export const roleCan = (role: Role | undefined, action: Action) => !!role && ROL
 /* Plans and subscription                                              */
 /* ------------------------------------------------------------------ */
 
-export type Feature = 'expenses' | 'suppliers' | 'staff' | 'shifts' | 'tables' | 'approvals' | 'audit' | 'feature_requests';
+export type Feature =
+  | 'expenses' | 'suppliers' | 'staff' | 'shifts' | 'tables' | 'approvals' | 'audit' | 'feature_requests'
+  /** Returns and refunds. */
+  | 'returns'
+  /** Profit and cost reports, sales history beyond 30 days, CSV exports. */
+  | 'reports_plus';
 
 /** retired: no longer sold. Shops already on it keep it until their paid period ends (Lite) or for
  *  good (One-Time, paid once); they cannot buy or renew it again. */
-export interface Plan { key: PlanKey; label: string; price: number; oneTime?: boolean; retired?: boolean; tagline: string; features: Feature[] }
+/** staffLimit: staff accounts included (active staff + unused invites); undefined = unlimited. */
+export interface Plan { key: PlanKey; label: string; price: number; oneTime?: boolean; retired?: boolean; tagline: string; features: Feature[]; staffLimit?: number }
 
 // Database keys stay basic/one_time/business/control/pro for compatibility with existing shops.
 export const PLANS: Plan[] = [
-  { key: 'basic', label: 'Kivu Lite', price: 2000, retired: true, tagline: 'Counter sales and stock for a single owner.', features: ['expenses'] },
-  { key: 'one_time', label: 'Kivu One-Time', price: 50000, oneTime: true, retired: true, tagline: 'Pay once: sales and stock, no staff accounts.', features: [] },
-  { key: 'business', label: 'Kivu Business', price: 5000, tagline: 'Staff accounts, shifts, suppliers and tables.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables'] },
-  { key: 'control', label: 'Kivu Control', price: 10000, tagline: 'Adds approvals and anti-theft controls.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables', 'approvals', 'audit'] },
-  { key: 'pro', label: 'Kivu Pro', price: 20000, tagline: 'Everything, plus asking us for new features.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables', 'approvals', 'audit', 'feature_requests'] }
+  { key: 'basic', label: 'Kivu Lite', price: 2000, retired: true, tagline: 'Counter sales and stock for a single owner.', features: ['expenses'], staffLimit: 0 },
+  { key: 'one_time', label: 'Kivu One-Time', price: 50000, oneTime: true, retired: true, tagline: 'Pay once: sales and stock, no staff accounts.', features: [], staffLimit: 0 },
+  // Owner's packaging (December 2026); the database enforces the same in supabase/migrations/008.
+  { key: 'business', label: 'Kivu Business', price: 5000, tagline: 'Sell, track stock and run cash shifts, with up to 3 staff.', features: ['expenses', 'staff', 'shifts', 'tables'], staffLimit: 3 },
+  { key: 'control', label: 'Kivu Control', price: 10000, tagline: 'Stop theft and know your profit: approvals, suppliers, full reports.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables', 'approvals', 'audit', 'returns', 'reports_plus'], staffLimit: 10 },
+  { key: 'pro', label: 'Kivu Pro', price: 20000, tagline: 'Unlimited staff, and ask us for the features you need.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables', 'approvals', 'audit', 'returns', 'reports_plus', 'feature_requests'] }
 ];
 
 export const planFor = (key: string | null | undefined): Plan => PLANS.find(p => p.key === key) ?? PLANS[0];
@@ -92,9 +99,13 @@ export const PAGE_FEATURE: Partial<Record<PageKey, Feature>> = {
 };
 
 export const FEATURE_MIN_PLAN: Record<Feature, string> = {
-  expenses: 'Kivu Business', suppliers: 'Kivu Business', staff: 'Kivu Business', shifts: 'Kivu Business',
-  tables: 'Kivu Business', approvals: 'Kivu Control', audit: 'Kivu Control', feature_requests: 'Kivu Pro'
+  expenses: 'Kivu Business', suppliers: 'Kivu Control', staff: 'Kivu Business', shifts: 'Kivu Business',
+  tables: 'Kivu Business', approvals: 'Kivu Control', audit: 'Kivu Control', feature_requests: 'Kivu Pro',
+  returns: 'Kivu Control', reports_plus: 'Kivu Control'
 };
+
+/** Below Kivu Control, sales history (and reports) cover this many days. */
+export const BASIC_HISTORY_DAYS = 30;
 
 export const SUBSCRIPTION_GRACE_DAYS = 3;
 

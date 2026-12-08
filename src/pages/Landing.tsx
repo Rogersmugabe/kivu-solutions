@@ -3,7 +3,8 @@ import {
   ArrowRight, Banknote, Barcode, Boxes, Check, ChefHat, ClipboardCheck, Clock, Menu, Package, Printer,
   ReceiptText, ShieldCheck, Smartphone, Store, Truck, UserRound, Users, WifiOff, X
 } from 'lucide-react';
-import { OFFERED_PLANS, type Feature } from '@/lib/access';
+import { OFFERED_PLANS } from '@/lib/access';
+import { PlanComparison, RECOMMENDED_PLAN, planHighlights } from '@/components/PlanComparison';
 import { formatAmount } from '@/lib/format';
 import { cx } from '@/components/ui';
 
@@ -283,17 +284,6 @@ function LocalFit() {
 
 /* ------------------------------ Pricing ------------------------------ */
 
-const FEATURE_LABEL: Record<Feature, string> = {
-  expenses: 'Expenses',
-  suppliers: 'Suppliers and purchases',
-  staff: 'Staff accounts and roles',
-  shifts: 'Cash shifts and Z-reports',
-  tables: 'Tables and orders for bars and restaurants',
-  approvals: 'Approvals for voids and stock changes',
-  audit: 'Activity log and exceptions',
-  feature_requests: 'Ask us for new features and changes'
-};
-
 function Pricing() {
   const monthly = OFFERED_PLANS;
   return (
@@ -305,23 +295,24 @@ function Pricing() {
         </div>
         <div className="mt-12 grid gap-4 md:grid-cols-3">
           {monthly.map(p => {
-            const popular = p.key === 'business';
+            const popular = p.key === RECOMMENDED_PLAN;
+            const { intro, items } = planHighlights(p);
             return (
               <article key={p.key} className={cx('relative flex flex-col rounded-2xl border bg-white p-6', popular ? 'border-ink shadow-[var(--shadow-pop)]' : 'border-zinc-200')}>
-                {popular && <span className="absolute -top-3 left-6 rounded-full bg-ink px-2.5 py-1 text-xs font-medium text-white">For shops with staff</span>}
+                {popular && <span className="absolute -top-3 left-6 rounded-full bg-ink px-2.5 py-1 text-xs font-medium text-white">Recommended</span>}
                 <h3 className="font-semibold">{p.label}</h3>
                 <p className="mt-1 min-h-10 text-sm text-zinc-600">{p.tagline}</p>
                 <p className="mt-5"><span className="text-3xl font-semibold tracking-tight tabular">{formatAmount(p.price)}</span> <span className="text-sm text-zinc-500">RWF / month</span></p>
-                <ul className="mt-6 flex-1 space-y-2.5 text-sm">
-                  <li className="flex items-start gap-2"><Check className="mt-0.5 size-4 shrink-0 text-money-600" />Point of sale, stock and reports</li>
-                  {p.features.map(f => <li key={f} className="flex items-start gap-2"><Check className="mt-0.5 size-4 shrink-0 text-money-600" />{FEATURE_LABEL[f]}</li>)}
-                  {p.key === 'pro' && <li className="flex items-start gap-2"><Check className="mt-0.5 size-4 shrink-0 text-money-600" />Priority support</li>}
+                <p className="mt-6 text-xs font-medium text-zinc-500">{intro}</p>
+                <ul className="mt-2 flex-1 space-y-2.5 text-sm">
+                  {items.map(t => <li key={t} className="flex items-start gap-2"><Check className="mt-0.5 size-4 shrink-0 text-money-600" />{t}</li>)}
                 </ul>
                 <a href={SIGN_UP} className={cx('mt-6 inline-flex h-10 items-center justify-center rounded-lg text-sm font-medium', popular ? 'bg-ink text-white hover:bg-ink-soft' : 'border border-zinc-300 hover:bg-zinc-50')}>Start free trial</a>
               </article>
             );
           })}
         </div>
+        <PlanComparison className="mt-10" formatPrice={formatAmount} />
       </div>
     </section>
   );

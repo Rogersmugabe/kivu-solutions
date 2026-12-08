@@ -5,7 +5,7 @@ import { useAction, useEmployees, useStaffInvites } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
 import { Badge, Button, Card, Dialog, EmptyState, Field, Input, Notice, PageHeader, Select, Spinner } from '@/components/ui';
 import { formatDate, isValidRwPhone, normalizeRwPhone } from '@/lib/format';
-import { INVITABLE_ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS, employeeRole, isHospitality } from '@/lib/access';
+import { INVITABLE_ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS, employeeRole, isHospitality, planFor } from '@/lib/access';
 import { rpc } from '@/lib/supabase';
 import type { Employee, Role } from '@/lib/types';
 
@@ -35,6 +35,10 @@ export default function Staff() {
   const [copied, setCopied] = useState(false);
 
   const pending = (invites.data ?? []).filter(i => !i.used_at && new Date(i.expires_at) > new Date());
+  // Staff accounts included in the plan: active staff + unused invites (the database counts the same, migration 008).
+  const limit = planFor(shop.plan).staffLimit;
+  const used = (employees.data ?? []).filter(e => e.active).length + pending.length;
+  const atLimit = limit !== undefined && used >= limit;
 
   const invite = useAction(async () => {
     setInviteError(null);
@@ -74,8 +78,15 @@ export default function Staff() {
       <PageHeader
         title="Staff & roles"
         description="Give each person their own sign-in. What they can see and do depends on their role."
-        actions={can('invite_staff') && <Button variant="primary" icon={<UserPlus />} onClick={() => { setForm({ name: '', phone: '', role: 'cashier' }); setInviteError(null); setOpen(true); }}>Invite staff</Button>}
+        actions={can('invite_staff') && <Button variant="primary" icon={<UserPlus />} disabled={atLimit} onClick={() => { setForm({ name: '', phone: '', role: 'cashier' }); setInviteError(null); setOpen(true); }}>Invite staff</Button>}
       />
+
+      {can('invite_staff') && limit !== undefined && (
+        <Notice tone={atLimit ? 'warn' : 'info'} className="mb-4">
+          {used} of {limit} staff accounts used on {planFor(shop.plan).label} (unused invites count too).
+          {atLimit && <> {shop.plan === 'business' ? 'Kivu Control allows up to 10 and Kivu Pro is unlimited.' : 'Kivu Pro has unlimited staff accounts.'} <a href="#/plans" className="font-semibold underline">See plans</a></>}
+        </Notice>
+      )}
 
       {can('invite_staff') && pending.length > 0 && (
         <Card title="Pending invites" description="Share the code with the person. It works once and expires after 14 days." className="mb-4" bodyClassName="p-0">

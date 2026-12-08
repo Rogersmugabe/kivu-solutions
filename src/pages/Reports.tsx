@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Download, Lock } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
 import { useBillPayments, useExpenses, useSaleReturns, useSales } from '@/data/hooks';
 import { BarChart, ShareBars } from '@/components/charts';
@@ -8,11 +8,14 @@ import { businessDay, daysAgo, formatDateTime, money } from '@/lib/format';
 import { paymentBreakdown, refundTotals } from '@/lib/sales';
 import { downloadCsv } from '@/lib/csv';
 import type { Sale } from '@/lib/types';
+import { FEATURE_MIN_PLAN } from '@/lib/access';
 
 type Period = '1' | '7' | '30' | '90';
 
 export default function Reports() {
-  const { shop, hasFeature } = useShop();
+  const { shop, hasFeature, can } = useShop();
+  // Profit, history beyond 30 days and the accountant export are Kivu Control and up (migration 008).
+  const full = hasFeature('reports_plus');
   const [period, setPeriod] = useState<Period>('30');
   const days = Number(period);
   const sales = useSales(days);
@@ -95,17 +98,30 @@ export default function Reports() {
         title="Reports"
         description="Takings, profit and what sells. Voided sales are excluded and refunds are taken off."
         actions={<>
-          <Segmented label="Period" value={period} onChange={setPeriod} options={[{ value: '1', label: 'Today' }, { value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }]} />
-          <Button icon={<Download />} disabled={!r.s.length} onClick={exportAccountant}>Export for accountant</Button>
+          <Segmented label="Period" value={period} onChange={setPeriod} options={[{ value: '1', label: 'Today' }, { value: '7', label: '7 days' }, { value: '30', label: '30 days' }, ...(full ? [{ value: '90' as const, label: '90 days' }] : [])]} />
+          {full && <Button icon={<Download />} disabled={!r.s.length} onClick={exportAccountant}>Export for accountant</Button>}
         </>}
       />
+      {!full && (
+        <Notice className="mb-4">
+          <Lock className="mr-1 inline size-3.5 align-[-2px]" />
+          Profit and cost, history beyond 30 days and the export for your accountant come with {FEATURE_MIN_PLAN.reports_plus}.
+          {can('manage_settings') && <> <a href="#/plans" className="font-semibold underline">See plans</a></>}
+        </Notice>
+      )}
       {capped && <Notice tone="warn" className="mb-4">This period has more than 5,000 sale lines; figures cover the latest 5,000. Choose a shorter period for exact totals.</Notice>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Sales" value={money(r.revenue)} hint={r.refund.refunds ? `${money(r.grossSales)} sold − ${money(r.refund.refunds)} refunded` : `${r.receipts} receipts · avg ${money(r.basket)}`} />
-        <Stat label="Gross profit" value={money(r.gross)} hint={`${r.margin}% margin after cost of goods`} tone={r.gross < 0 ? 'bad' : 'good'} />
-        <Stat label="Expenses" value={money(r.exp)} />
-        <Stat label="Net profit" value={money(r.net)} hint="Gross profit − expenses" tone={r.net < 0 ? 'bad' : 'good'} />
+        {full ? <>
+          <Stat label="Gross profit" value={money(r.gross)} hint={`${r.margin}% margin after cost of goods`} tone={r.gross < 0 ? 'bad' : 'good'} />
+          <Stat label="Expenses" value={money(r.exp)} />
+          <Stat label="Net profit" value={money(r.net)} hint="Gross profit − expenses" tone={r.net < 0 ? 'bad' : 'good'} />
+        </> : <>
+          <Stat label="Receipts" value={String(r.receipts)} hint={`avg ${money(r.basket)}`} />
+          <Stat label="Expenses" value={money(r.exp)} />
+          <Stat label="Profit" value="—" hint={`Needs ${FEATURE_MIN_PLAN.reports_plus}`} />
+        </>}
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
@@ -123,9 +139,9 @@ export default function Reports() {
           {!r.products.length ? <EmptyState title="No sales in this period" /> : (
             <div className="max-h-[480px] overflow-auto">
               <table className="w-full min-w-[560px]">
-                <thead className="sticky top-0"><tr><th className="th">Product</th><th className="th text-right">Units</th><th className="th text-right">Sales</th><th className="th text-right">Profit</th></tr></thead>
+                <thead className="sticky top-0"><tr><th className="th">Product</th><th className="th text-right">Units</th><th className="th text-right">Sales</th>{full && <th className="th text-right">Profit</th>}</tr></thead>
                 <tbody>{r.products.map(p => (
-                  <tr key={p.name}><td className="td font-medium">{p.name}</td><td className="td text-right tabular">{p.qty}</td><td className="td text-right tabular">{money(p.revenue)}</td><td className={`td text-right tabular ${p.revenue - p.cost < 0 ? 'text-red-600' : ''}`}>{money(p.revenue - p.cost)}</td></tr>
+                  <tr key={p.name}><td className="td font-medium">{p.name}</td><td className="td text-right tabular">{p.qty}</td><td className="td text-right tabular">{money(p.revenue)}</td>{full && <td className={`td text-right tabular ${p.revenue - p.cost < 0 ? 'text-red-600' : ''}`}>{money(p.revenue - p.cost)}</td>}</tr>
                 ))}</tbody>
               </table>
             </div>

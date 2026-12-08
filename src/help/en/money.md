@@ -32,11 +32,11 @@ Differences appear in **Shift history** (*Balanced*, or the amount short / over 
 
 - **Add expense**: description, amount, category.
 - Filter by period and category; the chart shows where money goes.
-- **Export CSV** for your accountant.
+- **Export CSV** for your accountant (Kivu Control and higher).
 
 Expenses reduce **net profit** in Reports. A *Petty cash* expense recorded during your open shift is taken out of your expected drawer cash.
 
-## Suppliers and purchases (Kivu Business and higher)
+## Suppliers and purchases (Kivu Control and higher)
 
 **Suppliers** keeps track of who you buy from and how much you owe.
 

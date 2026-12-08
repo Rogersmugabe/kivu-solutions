@@ -40,7 +40,7 @@ Go to **Products → Add product**. For each product enter:
 
 After a product is created, its quantity only changes through sales and **Stock movements**, so every change is recorded.
 
-## 4. Invite your staff (Kivu Business and higher)
+## 4. Invite your staff (Kivu Business and higher: up to 3 on Business, 10 on Control, unlimited on Pro)
 
 Go to **Staff & roles → Invite staff**, enter the person's name, phone number and role, then send them the invite on WhatsApp. See *Staff & roles* for details.
 

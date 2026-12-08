@@ -23,7 +23,9 @@ export default function Sales() {
   // Returns with a refund work on every plan, for owners and managers (migration 004).
   // Hidden until the database has the returns function and table (migration 004).
   const dbHasReturns = useDbIntegrity();
-  const canRefund = can('refund') && dbHasReturns;
+  // Returns and refunds are Kivu Control and up (migration 008).
+  const canRefund = can('refund') && dbHasReturns && hasFeature('returns');
+  const full = hasFeature('reports_plus');
   const { prompt } = useFeedback();
   const print = usePrint();
   const [days, setDays] = useState(7);
@@ -109,7 +111,7 @@ export default function Sales() {
       <PageHeader
         title="Sales"
         description="Every receipt, who sold it and how it was paid."
-        actions={<Button icon={<Download />} onClick={exportCsv} disabled={!sales.data?.length}>Export CSV</Button>}
+        actions={full && <Button icon={<Download />} onClick={exportCsv} disabled={!sales.data?.length}>Export CSV</Button>}
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -123,7 +125,7 @@ export default function Sales() {
         <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 p-4">
           <SearchInput value={search} onChange={v => { setSearch(v); setPage(1); }} placeholder="Receipt, product, staff or payment ref" className="min-w-0 flex-1 basis-56" />
           <Select aria-label="Period" value={days} onChange={e => { setDays(Number(e.target.value)); setPage(1); }} className="w-auto">
-            <option value={1}>Today</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option>
+            <option value={1}>Today</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option>{full && <option value={90}>Last 90 days</option>}
           </Select>
           <Select aria-label="Payment method" value={payment} onChange={e => { setPayment(e.target.value); setPage(1); }} className="w-auto">
             <option value="all">All payments</option><option value="Cash">Cash</option><option value="Mobile Money">Mobile Money</option><option value="Bank">Bank</option><option value="Split">Split</option>

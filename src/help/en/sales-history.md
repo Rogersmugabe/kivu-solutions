@@ -5,7 +5,7 @@ Go to **Sales** to see every receipt: when, who served, how it was paid and the 
 - **Filter** by period (today, 7, 30 or 90 days), payment method and status, or **search** by receipt number, product, staff name or MoMo / bank reference.
 - The cards at the top show takings for the period, split into **Cash**, **Mobile Money** and **Bank** (split payments and table bills are divided by how they were really paid).
 - **View** opens a receipt with each line and how it was paid. **Print receipt** reprints it.
-- **Export CSV** downloads the sales for a spreadsheet or your accountant.
+- **Export CSV** downloads the sales for a spreadsheet or your accountant (Kivu Control and higher). On Kivu Business, sales history covers the last 30 days.
 
 Cashiers see their own sales; owners and managers see everyone's.
 

@@ -12,7 +12,8 @@ export const EXPENSE_CATEGORIES = ['Rent', 'Salaries', 'Utilities', 'Transport',
 const COLORS = ['#0b0d12', '#3b6cf6', '#10b981', '#f5b400', '#ef4444', '#8b5cf6', '#06b6d4', '#f97316', '#64748b', '#a1a1aa'];
 
 export default function Expenses() {
-  const { can } = useShop();
+  const { can, hasFeature } = useShop();
+  const full = hasFeature('reports_plus');
   const [days, setDays] = useState(30);
   const [category, setCategory] = useState('all');
   const [open, setOpen] = useState(false);
@@ -42,7 +43,7 @@ export default function Expenses() {
         title="Expenses"
         description="Money spent running the business. Each entry records who added it."
         actions={<>
-          <Button icon={<Download />} disabled={!list.length} onClick={() => downloadCsv(`kivu-expenses-${today}.csv`, list.map(e => ({ date: formatDateTime(e.created_at), description: e.description, category: e.category, amount: e.amount })))}>Export CSV</Button>
+          {full && <Button icon={<Download />} disabled={!list.length} onClick={() => downloadCsv(`kivu-expenses-${today}.csv`, list.map(e => ({ date: formatDateTime(e.created_at), description: e.description, category: e.category, amount: e.amount })))}>Export CSV</Button>}
           {can('record_expense') && <Button variant="primary" icon={<Plus />} onClick={() => { setForm({ description: '', amount: 0, category: 'Supplies' }); setOpen(true); }}>Add expense</Button>}
         </>}
       />
@@ -56,7 +57,7 @@ export default function Expenses() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card bodyClassName="p-0" className="lg:col-span-2">
           <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 p-4">
-            <Select aria-label="Period" value={days} onChange={e => setDays(Number(e.target.value))} className="w-auto"><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></Select>
+            <Select aria-label="Period" value={days} onChange={e => setDays(Number(e.target.value))} className="w-auto"><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option>{full && <option value={90}>Last 90 days</option>}</Select>
             <Select aria-label="Category" value={category} onChange={e => setCategory(e.target.value)} className="w-auto"><option value="all">All categories</option>{byCategory.map(([c]) => <option key={c}>{c}</option>)}</Select>
           </div>
           {expenses.isLoading ? <Spinner /> : !filtered.length ? <EmptyState icon={<Wallet />} title="No expenses in this period" /> : (

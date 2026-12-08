@@ -102,7 +102,13 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
     return null;
   },
   register_app_device: () => ({ revoked: false }),
-  create_staff_invite: () => 'NEW123',
+  // Same staff limits as supabase/migrations/008: active staff + unused invites.
+  create_staff_invite: () => {
+    const limit = ({ business: 3, control: 10 } as Record<string, number | undefined>)[String(db.shops[0].plan)];
+    const used = db.employees.filter(e => e.active).length + (db.staff_invites ?? []).filter(i => !i.used_at).length;
+    if (limit !== undefined && used >= limit) throw new Error(`Kivu Business includes up to ${limit} staff accounts.`);
+    return 'NEW123';
+  },
   request_or_void_sale: () => (role === 'owner' || role === 'manager' ? 'voided' : 'requested'),
   request_or_adjust_stock: body => {
     if (role !== 'owner' && role !== 'manager') return 'requested';

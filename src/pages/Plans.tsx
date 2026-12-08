@@ -5,26 +5,11 @@ import { useShop } from '@/auth/AuthProvider';
 import { useAction, useSubscriptionPayments } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
 import { Badge, Button, Card, Dialog, Field, Input, Notice, PageHeader, Segmented, Spinner, cx } from '@/components/ui';
-import { OFFERED_PLANS, planFor, subscriptionStatus, type Feature, type Plan } from '@/lib/access';
-import { formatDate, formatDateTime, money } from '@/lib/format';
+import { OFFERED_PLANS, planFor, subscriptionStatus, type Plan } from '@/lib/access';
+import { PlanComparison, RECOMMENDED_PLAN, planHighlights } from '@/components/PlanComparison';
+import { formatAmount, formatDate, formatDateTime, money } from '@/lib/format';
 import { callFunction, rpc } from '@/lib/supabase';
 
-const FEATURE_TEXT: Record<Feature, string> = {
-  expenses: 'Expense tracking', suppliers: 'Suppliers, purchases and supplier debts', staff: 'Staff accounts with roles',
-  shifts: 'Cash shifts and Z-reports', tables: 'Tables, bills and kitchen queue', approvals: 'Approvals for voids and stock changes', audit: 'Full audit log',
-  feature_requests: 'Ask Platinum Tech for new features and changes'
-};
-const CORE = ['Point of sale with receipts', 'Products and stock movements', 'Reports and CSV export', 'Works offline'];
-/** Each card lists only what it adds to the plan before it, so the cards stay short. */
-const BUILDS_ON: Partial<Record<string, string>> = { control: 'business', pro: 'control' };
-const EXTRA: Partial<Record<string, string[]>> = { pro: ['Priority support'] };
-function planHighlights(p: Plan): { intro: string; items: string[] } {
-  const base = BUILDS_ON[p.key] ? planFor(BUILDS_ON[p.key]) : null;
-  const added = p.features.filter(f => !base?.features.includes(f)).map(f => FEATURE_TEXT[f]);
-  return base
-    ? { intro: `Everything in ${base.label}, plus:`, items: [...added, ...(EXTRA[p.key] ?? [])] }
-    : { intro: 'Includes:', items: [...CORE, ...added] };
-}
 const STATUS_TONE = { active: 'good', trial: 'info', grace: 'warn', expired: 'bad', suspended: 'bad', cancelled: 'bad' } as const;
 const PAY_TONE = { pending: 'warn', confirmed: 'good', failed: 'bad', rejected: 'bad', refunded: 'neutral' } as const;
 const MONTH_OPTIONS = ['1', '3', '6', '12'] as const;
@@ -156,13 +141,13 @@ export default function Plans() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {OFFERED_PLANS.map(p => {
           const isCurrent = p.key === current.key;
-          const popular = p.key === 'business';
+          const popular = p.key === RECOMMENDED_PLAN;
           const { intro, items } = planHighlights(p);
           return (
             <div key={p.key} className={cx('card relative flex flex-col p-5', popular && 'ring-2 ring-ink', isCurrent && 'bg-zinc-50')}>
               <div className="flex items-start justify-between gap-2">
                 <h2 className="font-semibold leading-tight">{p.label}</h2>
-                {isCurrent ? <Badge tone="good">Current</Badge> : popular ? <Badge tone="info">Popular</Badge> : null}
+                {isCurrent ? <Badge tone="good">Current</Badge> : popular ? <Badge tone="info">Recommended</Badge> : null}
               </div>
               <p className="mt-1 text-[13px] leading-snug text-zinc-500 sm:min-h-[2.5rem]">{p.tagline}</p>
               <p className="mt-4 flex items-baseline gap-1 tabular">
@@ -200,6 +185,8 @@ export default function Plans() {
           );
         })}
       </div>
+
+      <PlanComparison className="mt-6" formatPrice={formatAmount} />
 
       <Card title="Payment history" className="mt-6" bodyClassName="p-0">
         {payments.isLoading ? <Spinner /> : !(payments.data ?? []).length ? (

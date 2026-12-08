@@ -2,6 +2,8 @@
 
 ## Staff & roles (Kivu Business and higher)
 
+Kivu Business includes up to 3 staff accounts, Kivu Control up to 10, and Kivu Pro unlimited. Unused invites count until they are used or expire.
+
 Every person signs in with their own account, so every sale, void and stock change shows who did it.
 
 ### Invite someone (owners)

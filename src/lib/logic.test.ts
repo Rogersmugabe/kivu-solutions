@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addMonths, businessDay, minuteOfDay, money, normalizeRwPhone, parseMoney, isValidRwPhone } from './format';
-import { ROLE_PAGES, employeeRole, enabledFeatures, roleCan, subscriptionStatus, visiblePages } from './access';
+import { ROLE_PAGES, employeeRole, enabledFeatures, planFor, roleCan, subscriptionStatus, visiblePages } from './access';
 import { addSalePayments, billPaymentsByReceipt, bulkPrice, cartTotals, groupReceipts, lineTotal, paymentBreakdown, refundFor, refundTotals, returnableQty, unitsInCart } from './sales';
 import { parseCsv } from './csv';
 import { shiftTotals } from './shifts';
@@ -60,6 +60,16 @@ describe('role-based access', () => {
     const expired = shop({ current_period_end: '2020-01-01T00:00:00Z', grace_ends_at: '2020-01-04T00:00:00Z' });
     expect(subscriptionStatus(expired)).toBe('expired');
     expect(enabledFeatures(expired).has('staff')).toBe(false);
+  });
+  it('keeps suppliers, returns and full reports for Kivu Control and up', () => {
+    const business = enabledFeatures(shop({ plan: 'business' }));
+    for (const f of ['suppliers', 'returns', 'reports_plus', 'approvals'] as const) expect(business.has(f)).toBe(false);
+    expect(business.has('staff')).toBe(true);
+    const control = enabledFeatures(shop({ plan: 'control' }));
+    for (const f of ['suppliers', 'returns', 'reports_plus', 'approvals'] as const) expect(control.has(f)).toBe(true);
+  });
+  it('limits staff accounts by plan', () => {
+    expect(['business', 'control', 'pro'].map(k => planFor(k).staffLimit)).toEqual([3, 10, undefined]);
   });
   it('lets only Kivu Pro owners ask for features', () => {
     for (const plan of ['business', 'control'] as const) expect(enabledFeatures(shop({ plan })).has('feature_requests')).toBe(false);
