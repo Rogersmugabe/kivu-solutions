@@ -56,7 +56,7 @@ describe('role-based access', () => {
     expect(visiblePages('owner', lite, f, false)).toContain('suppliers');
     expect(visiblePages('manager', lite, f, false)).not.toContain('suppliers');
   });
-  it('falls back to Lite features when the subscription has ended', () => {
+  it('switches plan features off when the subscription has ended', () => {
     const expired = shop({ current_period_end: '2020-01-01T00:00:00Z', grace_ends_at: '2020-01-04T00:00:00Z' });
     expect(subscriptionStatus(expired)).toBe('expired');
     expect(enabledFeatures(expired).has('staff')).toBe(false);

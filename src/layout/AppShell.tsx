@@ -134,7 +134,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {(status === 'grace' || status === 'expired' || status === 'suspended') && (
           <div className={cx('border-b px-4 py-2.5 text-center text-[13px] sm:px-6', status === 'grace' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-red-200 bg-red-50 text-red-700')}>
             {status === 'grace' && <>Your plan payment is overdue. Renew before {formatDate(shop.grace_ends_at)} to keep every feature.</>}
-            {status === 'expired' && <>Your subscription has ended. You are on Kivu Lite features until you renew.</>}
+            {status === 'expired' && <>Your subscription has ended. Only sales and stock work until you renew.</>}
             {status === 'suspended' && <>This business has been suspended by Kivu support. Contact Platinum Tech.</>}
             {role === 'owner' && <> <NavLink to="/plans" className="font-semibold underline underline-offset-2">View plans</NavLink></>}
           </div>

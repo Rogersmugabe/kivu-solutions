@@ -43,7 +43,8 @@ const env = (name: string, fallback?: string) => {
 };
 const has = (...names: string[]) => names.every(n => !!Deno.env.get(n));
 
-const PLANS = ['basic', 'one_time', 'business', 'control', 'pro'];
+// Kivu Lite (basic) and Kivu One-Time (one_time) are no longer sold (migration 006).
+const PLANS = ['business', 'control', 'pro'];
 const MONTHS = [1, 3, 6, 12];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -291,7 +292,7 @@ Deno.serve(async req => {
     if (!provider) return json({ error: 'Mobile Money payments are not set up yet. Use "Request instead".' }, 503);
 
     const plan = String(body.plan || '');
-    const months = plan === 'one_time' ? 1 : Number(body.months || 1);
+    const months = Number(body.months || 1);
     const phone = provider.payer(String(body.phone || ''));
     if (!PLANS.includes(plan)) return json({ error: 'Choose a plan.' }, 400);
     if (!MONTHS.includes(months)) return json({ error: 'Choose 1, 3, 6 or 12 months.' }, 400);

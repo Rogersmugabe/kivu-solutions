@@ -3,7 +3,7 @@ import {
   ArrowRight, Banknote, Barcode, Boxes, Check, ChefHat, ClipboardCheck, Clock, Menu, Package, Printer,
   ReceiptText, ShieldCheck, Smartphone, Store, Truck, UserRound, Users, WifiOff, X
 } from 'lucide-react';
-import { PLANS, type Feature } from '@/lib/access';
+import { OFFERED_PLANS, type Feature } from '@/lib/access';
 import { formatAmount } from '@/lib/format';
 import { cx } from '@/components/ui';
 
@@ -294,8 +294,7 @@ const FEATURE_LABEL: Record<Feature, string> = {
 };
 
 function Pricing() {
-  const monthly = PLANS.filter(p => !p.oneTime);
-  const oneTime = PLANS.find(p => p.oneTime);
+  const monthly = OFFERED_PLANS;
   return (
     <section id="pricing" tabIndex={-1} className="scroll-mt-20 py-20 outline-none">
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
@@ -303,7 +302,7 @@ function Pricing() {
           <h2 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">Simple monthly plans</h2>
           <p className="mt-3 text-lg text-zinc-600">Every new business starts with 7 days of Kivu Control for free. Then pick the plan that fits, and pay with Mobile Money.</p>
         </div>
-        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-12 grid gap-4 md:grid-cols-3">
           {monthly.map(p => {
             const popular = p.key === 'business';
             return (
@@ -322,11 +321,6 @@ function Pricing() {
             );
           })}
         </div>
-        {oneTime && (
-          <p className="mt-6 rounded-xl border border-zinc-200 bg-white px-5 py-4 text-[15px] text-zinc-600">
-            <span className="font-semibold text-zinc-900">{oneTime.label}: {formatAmount(oneTime.price)} RWF, paid once.</span> {oneTime.tagline}
-          </p>
-        )}
       </div>
     </section>
   );

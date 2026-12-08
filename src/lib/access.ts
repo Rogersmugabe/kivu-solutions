@@ -68,12 +68,14 @@ export const roleCan = (role: Role | undefined, action: Action) => !!role && ROL
 
 export type Feature = 'expenses' | 'suppliers' | 'staff' | 'shifts' | 'tables' | 'approvals' | 'audit';
 
-export interface Plan { key: PlanKey; label: string; price: number; oneTime?: boolean; tagline: string; features: Feature[] }
+/** retired: no longer sold. Shops already on it keep it until their paid period ends (Lite) or for
+ *  good (One-Time, paid once); they cannot buy or renew it again. */
+export interface Plan { key: PlanKey; label: string; price: number; oneTime?: boolean; retired?: boolean; tagline: string; features: Feature[] }
 
 // Database keys stay basic/one_time/business/control/pro for compatibility with existing shops.
 export const PLANS: Plan[] = [
-  { key: 'basic', label: 'Kivu Lite', price: 2000, tagline: 'Counter sales and stock for a single owner.', features: ['expenses'] },
-  { key: 'one_time', label: 'Kivu One-Time', price: 50000, oneTime: true, tagline: 'Pay once: sales and stock, no staff accounts.', features: [] },
+  { key: 'basic', label: 'Kivu Lite', price: 2000, retired: true, tagline: 'Counter sales and stock for a single owner.', features: ['expenses'] },
+  { key: 'one_time', label: 'Kivu One-Time', price: 50000, oneTime: true, retired: true, tagline: 'Pay once: sales and stock, no staff accounts.', features: [] },
   { key: 'business', label: 'Kivu Business', price: 5000, tagline: 'Staff accounts, shifts, suppliers and tables.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables'] },
   { key: 'control', label: 'Kivu Control', price: 10000, tagline: 'Adds approvals and anti-theft controls.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables', 'approvals', 'audit'] },
   { key: 'pro', label: 'Kivu Pro', price: 20000, tagline: 'Everything, with priority support.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables', 'approvals', 'audit'] }
@@ -81,12 +83,15 @@ export const PLANS: Plan[] = [
 
 export const planFor = (key: string | null | undefined): Plan => PLANS.find(p => p.key === key) ?? PLANS[0];
 
+/** The plans a shop can buy or renew: Kivu Business, Kivu Control and Kivu Pro. */
+export const OFFERED_PLANS: Plan[] = PLANS.filter(p => !p.retired);
+
 export const PAGE_FEATURE: Partial<Record<PageKey, Feature>> = {
   expenses: 'expenses', suppliers: 'suppliers', staff: 'staff', shifts: 'shifts', tables: 'tables', approvals: 'approvals'
 };
 
 export const FEATURE_MIN_PLAN: Record<Feature, string> = {
-  expenses: 'Kivu Lite', suppliers: 'Kivu Business', staff: 'Kivu Business', shifts: 'Kivu Business',
+  expenses: 'Kivu Business', suppliers: 'Kivu Business', staff: 'Kivu Business', shifts: 'Kivu Business',
   tables: 'Kivu Business', approvals: 'Kivu Control', audit: 'Kivu Control'
 };
 

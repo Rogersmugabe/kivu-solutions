@@ -5,7 +5,7 @@ import { useShop } from '@/auth/AuthProvider';
 import { useAction, useSubscriptionPayments } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
 import { Badge, Button, Card, Dialog, Field, Input, Notice, PageHeader, Segmented, Spinner, cx } from '@/components/ui';
-import { PLANS, planFor, subscriptionStatus, type Feature, type Plan } from '@/lib/access';
+import { OFFERED_PLANS, planFor, subscriptionStatus, type Feature, type Plan } from '@/lib/access';
 import { formatDate, formatDateTime, money } from '@/lib/format';
 import { callFunction, rpc } from '@/lib/supabase';
 
@@ -15,7 +15,7 @@ const FEATURE_TEXT: Record<Feature, string> = {
 };
 const CORE = ['Point of sale with receipts', 'Products and stock movements', 'Reports and CSV export', 'Works offline'];
 /** Each card lists only what it adds to the plan before it, so the cards stay short. */
-const BUILDS_ON: Partial<Record<string, string>> = { business: 'basic', control: 'business', pro: 'control' };
+const BUILDS_ON: Partial<Record<string, string>> = { control: 'business', pro: 'control' };
 const EXTRA: Partial<Record<string, string[]>> = { pro: ['Priority support'] };
 function planHighlights(p: Plan): { intro: string; items: string[] } {
   const base = BUILDS_ON[p.key] ? planFor(BUILDS_ON[p.key]) : null;
@@ -134,6 +134,13 @@ export default function Plans() {
           <div><p className="text-xs text-zinc-500">Status</p><Badge tone={STATUS_TONE[status]}>{status.charAt(0).toUpperCase() + status.slice(1)}</Badge></div>
           <div><p className="text-xs text-zinc-500">{status === 'trial' ? 'Trial ends' : 'Renews / expires'}</p><p className="font-medium">{shop.plan === 'one_time' ? 'Never — paid once' : formatDate(status === 'trial' ? shop.trial_ends_at : shop.current_period_end)}</p></div>
         </div>
+        {current.retired && (
+          <Notice tone="warn" className="mt-4">
+            {current.oneTime
+              ? `${current.label} is no longer sold. You paid once, so you keep it. To add staff accounts, shifts or approvals, choose one of the plans below.`
+              : `${current.label} is no longer sold. You keep it until ${formatDate(shop.current_period_end)}; after that, choose one of the plans below to keep using Kivu.`}
+          </Notice>
+        )}
         <Notice className="mt-4">{payEnabled
           ? `Pay with ${networks} Mobile Money and your plan switches on as soon as you approve the payment on your phone. Paying for the plan you already have adds the months after your current end date.`
           : 'Choose a plan and send a request. Platinum Tech confirms your payment and switches your plan.'}</Notice>
@@ -145,11 +152,10 @@ export default function Plans() {
         )}
       </Card>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-        {PLANS.map(p => {
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {OFFERED_PLANS.map(p => {
           const isCurrent = p.key === current.key;
           const popular = p.key === 'business';
-          const oneTimeOwned = isCurrent && p.oneTime;
           const { intro, items } = planHighlights(p);
           return (
             <div key={p.key} className={cx('card relative flex flex-col p-5', popular && 'ring-2 ring-ink', isCurrent && 'bg-zinc-50')}>
@@ -159,22 +165,22 @@ export default function Plans() {
               </div>
               <p className="mt-1 text-[13px] leading-snug text-zinc-500 sm:min-h-[2.5rem]">{p.tagline}</p>
               <p className="mt-4 flex items-baseline gap-1 tabular">
-                <span className="text-2xl font-semibold tracking-tight">{money(p.price)}</span>
+                <span className="whitespace-nowrap text-2xl font-semibold tracking-tight">{money(p.price)}</span>
                 <span className="text-sm text-zinc-500">{p.oneTime ? 'once' : '/ month'}</span>
               </p>
 
               <div className="mt-4">
                 {payEnabled ? (
-                  <Button className="w-full" variant={popular ? 'primary' : 'secondary'} icon={oneTimeOwned ? undefined : <Smartphone />} disabled={oneTimeOwned} onClick={() => openPay(p)}>
-                    {oneTimeOwned ? 'Paid' : isCurrent ? 'Renew' : 'Pay now'}
+                  <Button className="w-full" variant={popular ? 'primary' : 'secondary'} icon={<Smartphone />} onClick={() => openPay(p)}>
+                    {isCurrent ? 'Renew' : 'Pay now'}
                   </Button>
                 ) : (
-                  <Button className="w-full" variant={popular ? 'primary' : 'secondary'} disabled={oneTimeOwned || (isCurrent && status !== 'expired') || request.isPending}
+                  <Button className="w-full" variant={popular ? 'primary' : 'secondary'} disabled={(isCurrent && status !== 'expired') || request.isPending}
                     onClick={() => void askForPlan(p)}>
-                    {oneTimeOwned ? 'Paid' : isCurrent ? (status === 'expired' ? 'Renew' : 'Your plan') : 'Request this plan'}
+                    {isCurrent ? (status === 'expired' ? 'Renew' : 'Your plan') : 'Request this plan'}
                   </Button>
                 )}
-                {payEnabled && !oneTimeOwned && (
+                {payEnabled && (
                   <button type="button" className="mt-2 block w-full text-center text-xs text-zinc-500 hover:text-zinc-800 disabled:opacity-50" disabled={request.isPending} onClick={() => void askForPlan(p)}>
                     {coversAirtel ? 'Pay by bank transfer' : 'Pay by Airtel or bank'}
                   </button>

@@ -9,6 +9,8 @@ const params = new URLSearchParams(location.search);
 const role = params.get('role') || 'owner';
 const businessType = params.get('type') || 'retail';
 const oldDb = params.get('db') === 'old';
+// &plan=basic or &plan=one_time shows a shop still on a retired plan.
+const mockPlan = params.get('plan') || 'control';
 const need004 = new Set(['record_sale_cart_v61', 'kivu_open_shift', 'kivu_create_products', 'kivu_record_sale_return']);
 const now = Date.now(), H = 3_600_000, D = 24 * H;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -19,7 +21,7 @@ const P = (id: string, name: string, category: string, qty: number, cost: number
   ({ id, shop_id: shopId, name, category, qty, cost, price, low_stock: low, base_unit: 'Piece', bulk_unit: 'Crate', units_per_bulk: 12, barcode: `6001${id.slice(-3)}`, ...extra });
 
 const db: Record<string, Record<string, unknown>[]> = {
-  shops: [{ id: shopId, name: 'Demo Mini Market', plan: 'control', subscription_status: 'active', current_period_end: iso(now + 20 * D), business_type: businessType, phone: '+250788000001', receipt_footer: 'Murakoze!', tax_rate: 18, tax_label: 'VAT', tax_number: '100200300' }],
+  shops: [{ id: shopId, name: 'Demo Mini Market', plan: mockPlan, subscription_status: 'active', current_period_end: mockPlan === 'one_time' ? null : iso(now + 20 * D), business_type: businessType, phone: '+250788000001', receipt_footer: 'Murakoze!', tax_rate: 18, tax_label: 'VAT', tax_number: '100200300' }],
   profiles: [{ id: uid, shop_id: shopId, role, full_name: role === 'owner' ? 'Aline Uwase' : `Demo ${role}` }],
   employees: [
     // The real employees.role column stores labels like 'Cashier' and 'Stock Clerk'.
@@ -154,13 +156,15 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
 const momoChecks: Record<string, number> = {};
 function momoPay(body: Record<string, unknown>): Response {
   mockCalls.push({ kind: 'function', name: 'momo-pay', body });
-  const prices: Record<string, number> = { basic: 2000, one_time: 50000, business: 5000, control: 10000, pro: 20000 };
+  // Same as kivu_plan_price() after migration 006: only Business, Control and Pro are sold.
+  const prices: Record<string, number> = { business: 5000, control: 10000, pro: 20000 };
   // &pay=off simulates a project where no payment provider is set up yet.
   if (body.action === 'config') return json(params.get('pay') === 'off' ? { enabled: false, provider: null, networks: [] } : { enabled: true, provider: 'relworx', networks: ['MTN', 'Airtel'] });
   if (body.action === 'start') {
     const phone = String(body.phone || '').replace(/\D/g, '');
     if (phone.length < 9) return json({ error: 'Enter a valid MTN or Airtel number, for example 0788 123 456.' }, 400);
-    const months = body.plan === 'one_time' ? 1 : Number(body.months || 1);
+    if (!prices[String(body.plan)]) return json({ error: 'Choose a plan.' }, 400);
+    const months = Number(body.months || 1);
     const id = `pay-${Date.now()}`;
     db.subscription_payments.unshift({ id, shop_id: shopId, plan: body.plan, months, amount: prices[String(body.plan)] * months, status: 'pending', payment_method: 'Mobile Money', provider: 'relworx', payer_phone: phone, created_at: new Date().toISOString() });
     return json({ id, amount: prices[String(body.plan)] * months, status: 'pending' });

@@ -6,11 +6,11 @@ Prices are in Rwandan Francs.
 
 | Plan | Price | Includes |
 |---|---|---|
-| Kivu Lite | 2,000 / month | Point of sale, products and stock, expenses, reports — one owner |
-| Kivu One-Time | 50,000 once | Sales and stock, no staff accounts |
-| Kivu Business | 5,000 / month | Adds staff accounts, cash shifts, suppliers and tables |
+| Kivu Business | 5,000 / month | Point of sale, products and stock, reports, expenses, staff accounts, cash shifts, suppliers and tables |
 | Kivu Control | 10,000 / month | Adds approvals for voids, stock changes and free items, and the full audit log |
 | Kivu Pro | 20,000 / month | Everything, with priority support |
+
+Kivu Lite and Kivu One-Time are no longer sold. A shop on Kivu Lite keeps it until its paid month ends, then chooses one of the plans above. A shop on Kivu One-Time paid once and keeps it; it can move to a monthly plan for staff accounts and approvals.
 
 New shops start with a free trial. **Plan & billing** shows your plan, its status and when the trial or month ends.
 

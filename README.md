@@ -85,6 +85,10 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
     then refuses direct product quantity changes, direct shift inserts, and cashier sales without an
     open shift. The old app does these things, so running 005 earlier breaks it. Offline cashier sales
     that sync after their shift was closed are refused once 005 is active.
+  - `006_retire_lite_and_one_time.sql` — safe at any time: Kivu Lite and Kivu One-Time are no longer
+    sold. Only Business, Control and Pro are priced; no new payment can be recorded for Lite or One-Time,
+    and the app cannot move a shop onto them. Shops already on them are not changed. Redeploy
+    `momo-pay` after running it.
 - `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).
 - `supabase/functions/staff-signup` — Edge Function that creates staff logins.
 - `supabase/functions/momo-pay` — Edge Function for plan payments with Mobile Money (see below).

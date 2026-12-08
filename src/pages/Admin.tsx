@@ -4,7 +4,7 @@ import { Building2, Ban, CheckCircle2, CreditCard } from 'lucide-react';
 import { useAction } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
 import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, PageHeader, SearchInput, Select, Spinner, Stat, cx } from '@/components/ui';
-import { PLANS, planFor } from '@/lib/access';
+import { OFFERED_PLANS, planFor } from '@/lib/access';
 import { addMonths, businessDay, formatDateTime, money } from '@/lib/format';
 import { rpc } from '@/lib/supabase';
 
@@ -36,7 +36,7 @@ export default function Admin() {
 
   // Start from the shop's current plan, its price and one month of cover.
   function openPay() {
-    const plan = planFor(d?.shop?.plan);
+    const plan = planFor(d?.shop?.plan).retired ? OFFERED_PLANS[0] : planFor(d?.shop?.plan);
     setPay({ amount: plan.price, plan: plan.key, method: 'Mobile Money', reference: '', from: today, to: plan.oneTime ? today : addMonths(today, 1), note: '' });
     setPayOpen(true);
   }
@@ -98,7 +98,7 @@ export default function Admin() {
         footer={<><Button onClick={() => setPayOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="pay-confirm" loading={confirmPayment.isPending}>Confirm & activate</Button></>}>
         <form id="pay-confirm" className="grid gap-4 sm:grid-cols-2" onSubmit={(e: FormEvent) => { e.preventDefault(); confirmPayment.mutate(undefined as never, { onSuccess: () => setPayOpen(false) }); }}>
           <Field label="Amount received"><MoneyInput value={pay.amount || ''} onChange={v => setPay(p => ({ ...p, amount: v }))} /></Field>
-          <Field label="Plan"><Select value={pay.plan} onChange={e => { const plan = planFor(e.target.value); setPay(p => ({ ...p, plan: plan.key, amount: plan.price, to: plan.oneTime ? p.from : addMonths(p.from, 1) })); }}>{PLANS.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}</Select></Field>
+          <Field label="Plan"><Select value={pay.plan} onChange={e => { const plan = planFor(e.target.value); setPay(p => ({ ...p, plan: plan.key, amount: plan.price, to: plan.oneTime ? p.from : addMonths(p.from, 1) })); }}>{OFFERED_PLANS.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}</Select></Field>
           <Field label="Method"><Select value={pay.method} onChange={e => setPay(p => ({ ...p, method: e.target.value }))}><option>Mobile Money</option><option>Bank</option><option>Cash</option></Select></Field>
           <Field label="Reference"><Input value={pay.reference} onChange={e => setPay(p => ({ ...p, reference: e.target.value }))} placeholder="MoMo transaction ID" /></Field>
           <Field label="Covers from"><Input type="date" value={pay.from} onChange={e => setPay(p => ({ ...p, from: e.target.value, to: e.target.value > p.to ? addMonths(e.target.value, 1) : p.to }))} /></Field>
