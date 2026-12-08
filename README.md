@@ -99,6 +99,8 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
   - `009_no_access_after_expiry.sql` — no free fallback once a subscription or trial has ended: the
     last functions that changed data without the subscription check now refuse, and the inner
     void / stock-adjustment steps can only be reached through the approval functions.
+  - `010_live_shop_updates.sql` — adds the shops table to Supabase Realtime, so a payment or plan
+    change unlocks every open app at once (the app also re-checks on a timer). **Not run yet.**
 - Migrations 004–009 were run on the live database on 2026-12-08.
 - `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).
 - `supabase/functions/staff-signup` — Edge Function that creates staff logins.

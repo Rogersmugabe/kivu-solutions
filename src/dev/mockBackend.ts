@@ -211,8 +211,23 @@ function momoPay(body: Record<string, unknown>): Response {
   const end = new Date(Date.now() + Number(pay.months) * 30 * D);
   Object.assign(pay, { status: 'confirmed', covered_from: iso(Date.now()).slice(0, 10), covered_to: pay.plan === 'one_time' ? null : iso(end.getTime()).slice(0, 10) });
   Object.assign(db.shops[0], { plan: pay.plan, subscription_status: 'active', current_period_end: pay.plan === 'one_time' ? null : end.toISOString() });
+  shopChanged();
   return json({ status: 'confirmed' });
 }
+
+// Stand-in for Supabase Realtime (src/lib/liveShop.ts): tells open pages when the shop row changes.
+const shopWatchers = new Set<() => void>();
+const shopChanged = () => setTimeout(() => shopWatchers.forEach(fn => fn()), 300);
+window.__kivuWatchShop = (_shopId, onChange) => { shopWatchers.add(onChange); return () => { shopWatchers.delete(onChange); }; };
+/** From the browser console: a payment confirmed somewhere else (MoMo on another phone, or
+ *  Platinum Tech confirming a bank transfer), e.g. __kivuMock.confirmPayment('pro'). */
+(window as unknown as { __kivuMock: unknown }).__kivuMock = {
+  confirmPayment(plan = 'control', months = 1) {
+    Object.assign(db.shops[0], { plan, subscription_status: 'active', current_period_end: iso(Date.now() + months * 30 * D), grace_ends_at: null });
+    db.subscription_payments.unshift({ id: `pay-${Date.now()}`, shop_id: shopId, plan, months, amount: (({ business: 5000, control: 10000, pro: 20000 } as Record<string, number>)[plan] || 0) * months, status: 'confirmed', payment_method: 'Bank transfer', created_at: new Date().toISOString() });
+    shopChanged();
+  }
+};
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 

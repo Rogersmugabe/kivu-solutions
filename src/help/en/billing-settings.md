@@ -35,13 +35,13 @@ Your requests are listed on the same page with their status (*Sent*, *Planned*, 
 1. Press **Pay now** (or **Renew** on your current plan) under the plan you want.
 2. Choose 1, 3, 6 or 12 months and enter your MTN or Airtel number.
 3. Press **Pay**. A prompt appears on your phone — approve it with your Mobile Money PIN.
-4. Kivu switches your plan as soon as the payment is confirmed. Keep the page open; it updates by itself.
+4. Kivu switches your plan as soon as the payment is confirmed. You do not need to refresh: every phone and computer signed in to your shop, yours and your staff's, unlocks within seconds and shows *Kivu … is active*.
 
 Renewing the plan you already have adds the months after your current end date, so you never lose days. Choosing a different plan starts it today.
 
 If the prompt does not appear, check pending approvals in your Mobile Money menu. If a payment shows *Pending* later, press **Check status** on the Plans page. **Payment history** lists every payment and the dates it covers.
 
-**By bank transfer, or if Mobile Money payments are not available yet:** press **Request this plan** (or the **Pay by bank transfer** link under the plan), pay using the details Platinum Tech gives you, and Platinum Tech switches your plan once the payment is confirmed.
+**By bank transfer, or if Mobile Money payments are not available yet:** press **Request this plan** (or the **Pay by bank transfer** link under the plan), pay using the details Platinum Tech gives you, and Platinum Tech switches your plan once the payment is confirmed. Your open apps unlock by themselves when they do.
 
 ### When a subscription or trial ends
 

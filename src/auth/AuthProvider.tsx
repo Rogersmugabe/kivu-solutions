@@ -1,7 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { rpc, rows, supabase, friendlyError } from '@/lib/supabase';
-import { enabledFeatures, roleCan, subscriptionAllowsAccess, visiblePages, type Action, type Feature, type PageKey } from '@/lib/access';
+import { useQueryClient } from '@tanstack/react-query';
+import { enabledFeatures, planFor, roleCan, subscriptionAllowsAccess, subscriptionStatus, visiblePages, type Action, type Feature, type PageKey } from '@/lib/access';
+import { watchShop } from '@/lib/liveShop';
+import { useFeedback } from '@/components/feedback';
 import type { Profile, Role, Shop } from '@/lib/types';
 
 type AuthState =
@@ -27,6 +30,16 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** What decides access: when any of it changes, every page's data is fetched again. */
+const accessKey = (sh: Shop | null, f: Record<string, boolean>) => sh
+  ? JSON.stringify([sh.plan, subscriptionStatus(sh), sh.current_period_end, sh.trial_ends_at, sh.grace_ends_at, sh.platform_suspended, f])
+  : '';
+
+/** How often an open app checks its shop again, as a backup to Realtime. Faster while locked, so a
+ *  payment opens it within seconds even where the live connection is blocked. */
+const RECHECK_LOCKED_MS = 15_000;
+const RECHECK_MS = 60_000;
+
 async function loadOrCreateProfile(session: Session): Promise<Profile> {
   const { data, error } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
   if (error) throw error;
@@ -49,8 +62,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [flags, setFlags] = useState<Record<string, boolean>>({});
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const loadedFor = useRef<string | null>(null);
+  const lastAccess = useRef('');
+  /** Bumped when the subscription dates alone change what is allowed (a plan ending while open). */
+  const [clock, setClock] = useState(0);
+  const qc = useQueryClient();
+  const { toast } = useFeedback();
 
-  const load = useCallback(async (s: Session) => {
+  /** silent: re-check in the background (no spinner, and a failure keeps what is on screen). */
+  const load = useCallback(async (s: Session, silent = false) => {
     try {
       const p = await loadOrCreateProfile(s);
       const { data: shopRow, error } = await supabase.from('shops').select('*').eq('id', p.shop_id).single();
@@ -77,7 +96,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setShop(sh);
       setFlags(f);
       setState({ status: 'ready' });
+      loadedFor.current = s.user.id;
     } catch (err) {
+      if (silent) return;
       loadedFor.current = null;
       setState({ status: 'blocked', message: friendlyError(err) });
     }
@@ -105,11 +126,77 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; sub.subscription.unsubscribe(); };
   }, [load]);
 
+  /** Reads the shop row (and its feature switches) again. Called by Realtime, by the payment page
+   *  and on a timer, so a payment or plan change shows on every open device without a refresh. */
   const reloadShop = useCallback(async () => {
     if (!profile) return;
     const { data } = await supabase.from('shops').select('*').eq('id', profile.shop_id).single();
-    if (data) setShop(data as Shop);
+    if (!data) return;
+    const flagRows = await rows<{ feature_key: string; enabled: boolean }>(
+      supabase.from('shop_feature_flags').select('feature_key,enabled').eq('shop_id', profile.shop_id)
+    ).catch(() => null);
+    // Keep the same objects when nothing changed, so a routine check does not redraw every page.
+    const sh = data as Shop;
+    setShop(prev => (JSON.stringify(prev) === JSON.stringify(sh) ? prev : sh));
+    if (flagRows) {
+      const f: Record<string, boolean> = {};
+      for (const r of flagRows) f[r.feature_key] = !!r.enabled;
+      setFlags(prev => (JSON.stringify(prev) === JSON.stringify(f) ? prev : f));
+    }
   }, [profile]);
+
+  // When the plan, its status or a feature switch changes (a payment, an upgrade, the end of a
+  // subscription), fetch every page's data again so newly unlocked things show straight away.
+  useEffect(() => {
+    if (state.status !== 'ready' || !shop) return;
+    const key = accessKey(shop, flags);
+    const before = lastAccess.current;
+    lastAccess.current = key;
+    if (!before || before === key) return;
+    void qc.invalidateQueries();
+    const prev = JSON.parse(before) as [string, string];
+    const nowAllowed = subscriptionAllowsAccess(shop);
+    const wasAllowed = ['trial', 'active', 'grace'].includes(prev[1]);
+    if (nowAllowed && (!wasAllowed || prev[0] !== shop.plan)) {
+      toast('success', `${planFor(shop.plan).label} is active`, 'Everything in your plan is unlocked.');
+    }
+  }, [state.status, shop, flags, qc, toast, clock]);
+
+  // Live updates: Realtime first, then a check whenever the app comes back to the screen or back
+  // online, and on a timer (which also notices a subscription running out while the app is open).
+  useEffect(() => {
+    if (state.status !== 'ready' || !shop?.id) return;
+    const stop = watchShop(shop.id, () => { void reloadShop(); });
+    const recheck = () => { if (document.visibilityState === 'visible') void reloadShop(); };
+    document.addEventListener('visibilitychange', recheck);
+    window.addEventListener('online', recheck);
+    return () => { stop(); document.removeEventListener('visibilitychange', recheck); window.removeEventListener('online', recheck); };
+  }, [state.status, shop?.id, reloadShop]);
+  const locked = !!shop && !subscriptionAllowsAccess(shop);
+  const shopNow = useRef<Shop | null>(null);
+  const shownStatus = useRef('');
+  shopNow.current = shop;
+  shownStatus.current = subscriptionStatus(shop);
+  useEffect(() => {
+    if (state.status !== 'ready') return;
+    const timer = window.setInterval(() => {
+      void reloadShop();
+      // The dates alone can end a trial or a month while the app is open: redraw only then.
+      if (subscriptionStatus(shopNow.current) !== shownStatus.current) setClock(c => c + 1);
+    }, locked ? RECHECK_LOCKED_MS : RECHECK_MS);
+    return () => window.clearInterval(timer);
+  }, [state.status, locked, reloadShop]);
+
+  // A staff member stopped at sign-in ("subscription has ended", "account disabled") gets in as soon
+  // as the owner renews or turns the account back on, without signing in again.
+  useEffect(() => {
+    if (state.status !== 'blocked' || !session) return;
+    const retry = () => { if (document.visibilityState === 'visible') void load(session, true); };
+    const timer = window.setInterval(retry, RECHECK_LOCKED_MS);
+    document.addEventListener('visibilitychange', retry);
+    window.addEventListener('online', retry);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', retry); window.removeEventListener('online', retry); };
+  }, [state.status, session, load]);
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
@@ -125,7 +212,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hasFeature: (feature: Feature) => features.has(feature),
       reloadShop, signOut
     };
-  }, [state, session, profile, shop, flags, isPlatformAdmin, reloadShop, signOut]);
+    // clock: re-evaluate the subscription dates as time passes (a plan ending while the app is open).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, session, profile, shop, flags, isPlatformAdmin, reloadShop, signOut, clock]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
