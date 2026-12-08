@@ -89,6 +89,10 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
     sold. Only Business, Control and Pro are priced; no new payment can be recorded for Lite or One-Time,
     and the app cannot move a shop onto them. Shops already on them are not changed. Redeploy
     `momo-pay` after running it.
+  - `007_feature_requests.sql` — additive, safe at any time: **Ask for features** for Kivu Pro. Adds
+    the `feature_requests` table (owner reads their own, Platinum Tech reads all) and
+    `kivu_submit_feature_request` (refused unless the shop is on Kivu Pro with a valid subscription) and
+    `kivu_reply_feature_request` (platform admin only). Until it is run, the page says it is not ready.
 - `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).
 - `supabase/functions/staff-signup` — Edge Function that creates staff logins.
 - `supabase/functions/momo-pay` — Edge Function for plan payments with Mobile Money (see below).

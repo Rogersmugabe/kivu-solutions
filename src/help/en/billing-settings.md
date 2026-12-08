@@ -8,11 +8,21 @@ Prices are in Rwandan Francs.
 |---|---|---|
 | Kivu Business | 5,000 / month | Point of sale, products and stock, reports, expenses, staff accounts, cash shifts, suppliers and tables |
 | Kivu Control | 10,000 / month | Adds approvals for voids, stock changes and free items, and the full audit log |
-| Kivu Pro | 20,000 / month | Everything, with priority support |
+| Kivu Pro | 20,000 / month | Everything in Control, plus **Ask for features** and priority support |
 
 Kivu Lite and Kivu One-Time are no longer sold. A shop on Kivu Lite keeps it until its paid month ends, then chooses one of the plans above. A shop on Kivu One-Time paid once and keeps it; it can move to a monthly plan for staff accounts and approvals.
 
 New shops start with a free trial. **Plan & billing** shows your plan, its status and when the trial or month ends.
+
+### Ask for features (Kivu Pro)
+
+On Kivu Pro, the owner can ask Platinum Tech for a new feature or a change to Kivu:
+
+1. Open **Ask for features** (under Account).
+2. Choose **New feature** or **Change something**, write a short title and, if you like, the details.
+3. Press **Send to Platinum Tech**.
+
+Your requests are listed on the same page with their status (*Sent*, *Planned*, *Being built*, *Done* or *Not planned*) and Platinum Tech's reply. On other plans the page shows what it needs; only Kivu Pro shops can send requests.
 
 ### Pay or change plan
 

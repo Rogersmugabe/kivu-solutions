@@ -11,6 +11,8 @@ const businessType = params.get('type') || 'retail';
 const oldDb = params.get('db') === 'old';
 // &plan=basic or &plan=one_time shows a shop still on a retired plan.
 const mockPlan = params.get('plan') || 'control';
+// &admin=1 signs in as Platinum Tech (platform admin) too.
+const mockAdmin = params.get('admin') === '1';
 const need004 = new Set(['record_sale_cart_v61', 'kivu_open_shift', 'kivu_create_products', 'kivu_record_sale_return']);
 const now = Date.now(), H = 3_600_000, D = 24 * H;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -65,6 +67,7 @@ const db: Record<string, Record<string, unknown>[]> = {
     { id: 'hi2', shop_id: shopId, tab_id: 'tab1', product_name: 'Primus 72cl', qty: 3, unit_price: 1000, created_at: iso(now - H) }
   ],
   recipe_components: [], hospitality_wastage: [], hospitality_payments: [], sale_payments: [], sale_returns: [],
+  feature_requests: [{ id: 'fr1', shop_id: shopId, created_by_name: 'Aline Uwase', kind: 'change', title: 'Show the bar MoMo number on receipts', details: 'Customers ask which number to pay.', status: 'planned', platform_reply: 'Yes, this is planned for the next update.', replied_at: iso(now - D), created_at: iso(now - 3 * D) }],
   subscription_payments: [{ id: 'pay0', shop_id: shopId, plan: 'control', months: 1, amount: 10000, status: 'confirmed', payment_method: 'Mobile Money', provider: 'mtn_momo', covered_from: iso(now - 10 * D).slice(0, 10), covered_to: iso(now + 20 * D).slice(0, 10), created_at: iso(now - 10 * D) }]
 };
 
@@ -81,7 +84,23 @@ export const mockCalls: { kind: string; name: string; body?: unknown }[] = [];
 (window as unknown as { __mockDb: typeof db }).__mockDb = db;
 
 const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
-  is_duka_admin: () => false,
+  is_duka_admin: () => mockAdmin,
+  duka_admin_overview_v41: () => ({ total_shops: 1, active_shops: 1, inactive_shops: 0, estimated_mrr: 10000 }),
+  duka_admin_shops_v41: () => db.shops.map(s => ({ id: s.id, name: s.name, plan: s.plan, subscription_status: s.subscription_status, district: 'Gasabo', province: 'Kigali' })),
+  // Same checks as supabase/migrations/007.
+  kivu_submit_feature_request: body => {
+    if (role !== 'owner') throw new Error('Only the shop owner can ask for new features.');
+    if (db.shops[0].plan !== 'pro') throw new Error('Asking for new features is part of Kivu Pro. Upgrade on the Plans page.');
+    const id = `fr-${Date.now()}`;
+    db.feature_requests.unshift({ id, shop_id: shopId, created_by_name: 'Aline Uwase', kind: body.p_kind === 'change' ? 'change' : 'new_feature', title: body.p_title, details: body.p_details, status: 'new', created_at: new Date().toISOString() });
+    return id;
+  },
+  kivu_reply_feature_request: body => {
+    if (!mockAdmin) throw new Error('Only Platinum Tech can reply to feature requests.');
+    const r = db.feature_requests.find(x => x.id === body.p_id);
+    if (r) Object.assign(r, { status: body.p_status, platform_reply: body.p_reply, replied_at: body.p_reply ? new Date().toISOString() : r.replied_at });
+    return null;
+  },
   register_app_device: () => ({ revoked: false }),
   create_staff_invite: () => 'NEW123',
   request_or_void_sale: () => (role === 'owner' || role === 'manager' ? 'voided' : 'requested'),
@@ -205,11 +224,11 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     // Lets the UI's error path be tested: an invite for a name containing "fail" is refused.
     if (name === 'create_staff_invite' && /fail/i.test(String(body.p_employee_name))) return json({ code: '42883', message: 'function gen_random_bytes(integer) does not exist', details: null, hint: 'No function matches the given name and argument types.' }, 404);
     if (oldDb && need004.has(name)) return json({ code: 'PGRST202', message: `Could not find the function public.${name}`, details: null, hint: null }, 404);
-    return json(rpcAnswers[name]?.(body) ?? null);
+    try { return json(rpcAnswers[name]?.(body) ?? null); } catch (e) { return json({ code: 'P0001', message: (e as Error).message, details: null, hint: null }, 400); }
   }
   const table = url.pathname.replace('/rest/v1/', '');
   mockCalls.push({ kind: method, name: table, body: method === 'GET' ? undefined : body });
-  if (oldDb && table === 'sale_returns') return json({ code: 'PGRST205', message: "Could not find the table 'public.sale_returns' in the schema cache", details: null, hint: null }, 404);
+  if (oldDb && (table === 'sale_returns' || table === 'feature_requests')) return json({ code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache`, details: null, hint: null }, 404);
   // Inserts are kept and returned with an id, like Supabase with .select(); other writes are accepted.
   if (method === 'POST') {
     const added = (Array.isArray(body) ? body : [body]).map((r: Record<string, unknown>) => ({ id: `${table}-${Math.random().toString(16).slice(2, 8)}`, created_at: new Date().toISOString(), ...r }));

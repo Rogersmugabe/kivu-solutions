@@ -6,11 +6,11 @@ import type { BusinessType, PlanKey, Role, Shop } from './types';
 
 export type PageKey =
   | 'dashboard' | 'sell' | 'sales' | 'products' | 'stock' | 'suppliers' | 'expenses'
-  | 'staff' | 'shifts' | 'approvals' | 'reports' | 'tables' | 'plans' | 'settings' | 'help' | 'admin';
+  | 'staff' | 'shifts' | 'approvals' | 'reports' | 'tables' | 'plans' | 'requests' | 'settings' | 'help' | 'admin';
 
 /** Which pages each role may open. The database enforces the same rules with RLS. */
 export const ROLE_PAGES: Record<Role, PageKey[]> = {
-  owner: ['dashboard', 'sell', 'sales', 'tables', 'products', 'stock', 'suppliers', 'expenses', 'staff', 'shifts', 'approvals', 'reports', 'plans', 'settings'],
+  owner: ['dashboard', 'sell', 'sales', 'tables', 'products', 'stock', 'suppliers', 'expenses', 'staff', 'shifts', 'approvals', 'reports', 'plans', 'requests', 'settings'],
   manager: ['dashboard', 'sell', 'sales', 'tables', 'products', 'stock', 'suppliers', 'expenses', 'staff', 'shifts', 'approvals', 'reports'],
   cashier: ['sell', 'sales', 'tables', 'shifts'],
   stock_clerk: ['products', 'stock'],
@@ -66,7 +66,7 @@ export const roleCan = (role: Role | undefined, action: Action) => !!role && ROL
 /* Plans and subscription                                              */
 /* ------------------------------------------------------------------ */
 
-export type Feature = 'expenses' | 'suppliers' | 'staff' | 'shifts' | 'tables' | 'approvals' | 'audit';
+export type Feature = 'expenses' | 'suppliers' | 'staff' | 'shifts' | 'tables' | 'approvals' | 'audit' | 'feature_requests';
 
 /** retired: no longer sold. Shops already on it keep it until their paid period ends (Lite) or for
  *  good (One-Time, paid once); they cannot buy or renew it again. */
@@ -78,7 +78,7 @@ export const PLANS: Plan[] = [
   { key: 'one_time', label: 'Kivu One-Time', price: 50000, oneTime: true, retired: true, tagline: 'Pay once: sales and stock, no staff accounts.', features: [] },
   { key: 'business', label: 'Kivu Business', price: 5000, tagline: 'Staff accounts, shifts, suppliers and tables.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables'] },
   { key: 'control', label: 'Kivu Control', price: 10000, tagline: 'Adds approvals and anti-theft controls.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables', 'approvals', 'audit'] },
-  { key: 'pro', label: 'Kivu Pro', price: 20000, tagline: 'Everything, with priority support.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables', 'approvals', 'audit'] }
+  { key: 'pro', label: 'Kivu Pro', price: 20000, tagline: 'Everything, plus asking us for new features.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables', 'approvals', 'audit', 'feature_requests'] }
 ];
 
 export const planFor = (key: string | null | undefined): Plan => PLANS.find(p => p.key === key) ?? PLANS[0];
@@ -87,12 +87,13 @@ export const planFor = (key: string | null | undefined): Plan => PLANS.find(p =>
 export const OFFERED_PLANS: Plan[] = PLANS.filter(p => !p.retired);
 
 export const PAGE_FEATURE: Partial<Record<PageKey, Feature>> = {
-  expenses: 'expenses', suppliers: 'suppliers', staff: 'staff', shifts: 'shifts', tables: 'tables', approvals: 'approvals'
+  expenses: 'expenses', suppliers: 'suppliers', staff: 'staff', shifts: 'shifts', tables: 'tables', approvals: 'approvals',
+  requests: 'feature_requests'
 };
 
 export const FEATURE_MIN_PLAN: Record<Feature, string> = {
   expenses: 'Kivu Business', suppliers: 'Kivu Business', staff: 'Kivu Business', shifts: 'Kivu Business',
-  tables: 'Kivu Business', approvals: 'Kivu Control', audit: 'Kivu Control'
+  tables: 'Kivu Business', approvals: 'Kivu Control', audit: 'Kivu Control', feature_requests: 'Kivu Pro'
 };
 
 export const SUBSCRIPTION_GRACE_DAYS = 3;

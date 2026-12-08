@@ -11,7 +11,8 @@ import { callFunction, rpc } from '@/lib/supabase';
 
 const FEATURE_TEXT: Record<Feature, string> = {
   expenses: 'Expense tracking', suppliers: 'Suppliers, purchases and supplier debts', staff: 'Staff accounts with roles',
-  shifts: 'Cash shifts and Z-reports', tables: 'Tables, bills and kitchen queue', approvals: 'Approvals for voids and stock changes', audit: 'Full audit log'
+  shifts: 'Cash shifts and Z-reports', tables: 'Tables, bills and kitchen queue', approvals: 'Approvals for voids and stock changes', audit: 'Full audit log',
+  feature_requests: 'Ask Platinum Tech for new features and changes'
 };
 const CORE = ['Point of sale with receipts', 'Products and stock movements', 'Reports and CSV export', 'Works offline'];
 /** Each card lists only what it adds to the plan before it, so the cards stay short. */

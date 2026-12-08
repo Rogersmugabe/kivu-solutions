@@ -61,6 +61,14 @@ describe('role-based access', () => {
     expect(subscriptionStatus(expired)).toBe('expired');
     expect(enabledFeatures(expired).has('staff')).toBe(false);
   });
+  it('lets only Kivu Pro owners ask for features', () => {
+    for (const plan of ['business', 'control'] as const) expect(enabledFeatures(shop({ plan })).has('feature_requests')).toBe(false);
+    const pro = shop({ plan: 'pro' });
+    const f = enabledFeatures(pro);
+    expect(f.has('feature_requests')).toBe(true);
+    expect(visiblePages('owner', pro, f, false)).toContain('requests');
+    expect(visiblePages('manager', pro, f, false)).not.toContain('requests');
+  });
   it('lets the platform switch a feature off per shop', () => {
     expect(enabledFeatures(shop(), { approvals: false }).has('approvals')).toBe(false);
   });

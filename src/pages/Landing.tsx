@@ -290,7 +290,8 @@ const FEATURE_LABEL: Record<Feature, string> = {
   shifts: 'Cash shifts and Z-reports',
   tables: 'Tables and orders for bars and restaurants',
   approvals: 'Approvals for voids and stock changes',
-  audit: 'Activity log and exceptions'
+  audit: 'Activity log and exceptions',
+  feature_requests: 'Ask us for new features and changes'
 };
 
 function Pricing() {
