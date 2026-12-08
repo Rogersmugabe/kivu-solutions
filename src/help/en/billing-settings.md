@@ -14,7 +14,7 @@ Prices are in Rwandan Francs.
 
 Staff accounts count active staff and unused invites. Moving down a plan never deletes anything: suppliers, returns and older sales are kept and show again when you move back up.
 
-Kivu Lite and Kivu One-Time are no longer sold. A shop on Kivu Lite keeps it until its paid month ends, then chooses one of the plans above. A shop on Kivu One-Time paid once and keeps it; it can move to a monthly plan for staff accounts and approvals.
+Kivu Lite and Kivu One-Time are no longer sold. A shop on Kivu Lite keeps it until its paid month ends; then Kivu locks until it chooses one of the plans above. A shop on Kivu One-Time paid once and keeps it; it can move to a monthly plan for staff accounts and approvals.
 
 New shops start with a free trial. **Plan & billing** shows your plan, its status and when the trial or month ends.
 
@@ -43,7 +43,12 @@ If the prompt does not appear, check pending approvals in your Mobile Money menu
 
 **By bank transfer, or if Mobile Money payments are not available yet:** press **Request this plan** (or the **Pay by bank transfer** link under the plan), pay using the details Platinum Tech gives you, and Platinum Tech switches your plan once the payment is confirmed.
 
-If a subscription expires, a banner appears at the top of every page. Renew to keep using paid features; your data is kept.
+### When a subscription or trial ends
+
+- If a payment is late, a yellow banner shows the date your **3 days of grace** end. Everything keeps working until then.
+- After that, Kivu is **locked**: there is no free plan to fall back to. The owner can sign in, but only **Plan & billing** and **Help** open. Staff cannot sign in; they see "This business subscription has ended. Ask the owner to renew Kivu."
+- Nothing is deleted. Sales made offline on a phone stay on that phone and are sent as soon as you renew.
+- Pay with Mobile Money on **Plan & billing** and everything opens again as soon as the payment is confirmed, for you and your staff.
 
 Pages your plan does not include show a lock for owners (so you can see what an upgrade adds) and are hidden from staff.
 

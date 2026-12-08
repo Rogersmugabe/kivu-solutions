@@ -127,17 +127,27 @@ export function subscriptionStatus(shop: Shop | null | undefined): SubscriptionS
 
 export const subscriptionAllowsAccess = (shop: Shop | null | undefined) => ['trial', 'active', 'grace'].includes(subscriptionStatus(shop));
 
-/** Features the shop can use now: its plan's features while the subscription is valid, and
- *  per-shop overrides set by the platform (a flag can switch a plan feature off). */
+/** Pages an owner can still open once the subscription has ended: renew, and read the guide.
+ *  The database refuses everything else too (account_access_allowed, migration 009). */
+export const EXPIRED_OWNER_PAGES: PageKey[] = ['plans', 'help'];
+
+/** Features the shop can use now: its plan's features while the subscription is valid (none once
+ *  it has ended; there is no free fallback plan), and per-shop overrides set by the platform (a
+ *  flag can switch a plan feature off). */
 export function enabledFeatures(shop: Shop | null | undefined, flags: Record<string, boolean> = {}): Set<Feature> {
-  const base = subscriptionAllowsAccess(shop) ? planFor(shop?.plan).features : planFor('basic').features;
-  return new Set(base.filter(f => flags[f] !== false));
+  if (!subscriptionAllowsAccess(shop)) return new Set();
+  return new Set(planFor(shop?.plan).features.filter(f => flags[f] !== false));
 }
 
 export const isHospitality = (type: BusinessType | null | undefined) => type === 'bar' || type === 'restaurant' || type === 'bar_restaurant';
 
 /** Final page list for a signed-in user: role, plan and business type together. */
 export function visiblePages(role: Role, shop: Shop | null, features: Set<Feature>, isPlatformAdmin: boolean): PageKey[] {
+  // Subscription ended: the owner only gets Plan & billing and Help (staff cannot sign in at all).
+  if (!subscriptionAllowsAccess(shop)) {
+    const pages = role === 'owner' ? [...EXPIRED_OWNER_PAGES] : ['help' as PageKey];
+    return isPlatformAdmin ? [...pages, 'admin'] : pages;
+  }
   const pages = ROLE_PAGES[role].filter(page => {
     if (page === 'tables' && !isHospitality(shop?.business_type)) return false;
     const feature = PAGE_FEATURE[page];

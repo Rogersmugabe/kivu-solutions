@@ -13,6 +13,8 @@ const oldDb = params.get('db') === 'old';
 const mockPlan = params.get('plan') || 'control';
 // &admin=1 signs in as Platinum Tech (platform admin) too.
 const mockAdmin = params.get('admin') === '1';
+/** &sub=expired (month and grace over), trial-over (free trial ended) or grace (payment late). */
+const mockSub = params.get('sub');
 const need004 = new Set(['record_sale_cart_v61', 'kivu_open_shift', 'kivu_create_products', 'kivu_record_sale_return']);
 const now = Date.now(), H = 3_600_000, D = 24 * H;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -23,7 +25,10 @@ const P = (id: string, name: string, category: string, qty: number, cost: number
   ({ id, shop_id: shopId, name, category, qty, cost, price, low_stock: low, base_unit: 'Piece', bulk_unit: 'Crate', units_per_bulk: 12, barcode: `6001${id.slice(-3)}`, ...extra });
 
 const db: Record<string, Record<string, unknown>[]> = {
-  shops: [{ id: shopId, name: 'Demo Mini Market', plan: mockPlan, subscription_status: 'active', current_period_end: mockPlan === 'one_time' ? null : iso(now + 20 * D), business_type: businessType, phone: '+250788000001', receipt_footer: 'Murakoze!', tax_rate: 18, tax_label: 'VAT', tax_number: '100200300' }],
+  shops: [{ id: shopId, name: 'Demo Mini Market', plan: mockPlan, ...(mockSub === 'expired' ? { subscription_status: 'active', current_period_end: iso(now - 10 * D), grace_ends_at: iso(now - 7 * D) }
+    : mockSub === 'trial-over' ? { subscription_status: 'trial', trial_ends_at: iso(now - 2 * D) }
+    : mockSub === 'grace' ? { subscription_status: 'active', current_period_end: iso(now - 1 * D), grace_ends_at: iso(now + 2 * D) }
+    : { subscription_status: 'active', current_period_end: mockPlan === 'one_time' ? null : iso(now + 20 * D) }), business_type: businessType, phone: '+250788000001', receipt_footer: 'Murakoze!', tax_rate: 18, tax_label: 'VAT', tax_number: '100200300' }],
   profiles: [{ id: uid, shop_id: shopId, role, full_name: role === 'owner' ? 'Aline Uwase' : `Demo ${role}` }],
   employees: [
     // The real employees.role column stores labels like 'Cashier' and 'Stock Clerk'.

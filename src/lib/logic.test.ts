@@ -61,6 +61,18 @@ describe('role-based access', () => {
     expect(subscriptionStatus(expired)).toBe('expired');
     expect(enabledFeatures(expired).has('staff')).toBe(false);
   });
+  it('gives zero access once the subscription or trial has ended: no Lite fallback', () => {
+    const expired = shop({ plan: 'pro', current_period_end: '2020-01-01T00:00:00Z', grace_ends_at: '2020-01-04T00:00:00Z' });
+    expect(enabledFeatures(expired).size).toBe(0);
+    expect(visiblePages('owner', expired, enabledFeatures(expired), false)).toEqual(['plans', 'help']);
+    expect(visiblePages('owner', expired, enabledFeatures(expired), true)).toEqual(['plans', 'help', 'admin']);
+    expect(visiblePages('cashier', expired, enabledFeatures(expired), false)).toEqual(['help']);
+    const trialOver = shop({ subscription_status: 'trial', trial_ends_at: '2020-01-01T00:00:00Z' });
+    expect(visiblePages('owner', trialOver, enabledFeatures(trialOver), false)).toEqual(['plans', 'help']);
+    // Within the 3 days of grace everything still works.
+    const grace = shop({ current_period_end: '2020-01-01T00:00:00Z', grace_ends_at: '2999-01-01T00:00:00Z' });
+    expect(visiblePages('owner', grace, enabledFeatures(grace), false)).toContain('sell');
+  });
   it('keeps suppliers, returns and full reports for Kivu Control and up', () => {
     const business = enabledFeatures(shop({ plan: 'business' }));
     for (const f of ['suppliers', 'returns', 'reports_plus', 'approvals'] as const) expect(business.has(f)).toBe(false);

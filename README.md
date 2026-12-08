@@ -96,6 +96,9 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
   - `008_plan_packaging.sql` — the plan differences: staff accounts per plan (Business 3, Control 10,
     Pro unlimited), suppliers and returns need Control, and below Control sales older than 31 days are
     not readable (nothing is deleted). Profit reports and CSV exports are hidden in the app below Control.
+  - `009_no_access_after_expiry.sql` — no free fallback once a subscription or trial has ended: the
+    last functions that changed data without the subscription check now refuse, and the inner
+    void / stock-adjustment steps can only be reached through the approval functions. **Not run yet.**
 - Migrations 004–008 were run on the live database on 2026-12-08.
 - `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).
 - `supabase/functions/staff-signup` — Edge Function that creates staff logins.

@@ -8,7 +8,7 @@ import { AppShell } from '@/layout/AppShell';
 import { AuthScreen } from '@/pages/AuthScreen';
 import { Spinner, EmptyState } from '@/components/ui';
 import { navFor } from '@/layout/nav';
-import { FEATURE_MIN_PLAN, PAGE_FEATURE, type PageKey } from '@/lib/access';
+import { FEATURE_MIN_PLAN, PAGE_FEATURE, subscriptionAllowsAccess, type PageKey } from '@/lib/access';
 import { offlineQueue } from '@/lib/offline';
 import { isMissingFunction, supabase } from '@/lib/supabase';
 import { APP_VERSION } from '@/config';
@@ -72,7 +72,8 @@ function OfflineSync() {
   useEffect(() => {
     let running = false;
     const sync = async () => {
-      if (running || !navigator.onLine) return;
+      // Subscription ended: keep offline sales on this device until the owner renews.
+      if (running || !navigator.onLine || !subscriptionAllowsAccess(shop)) return;
       running = true;
       try {
         const queued = await offlineQueue.list(shop.id);
@@ -107,7 +108,7 @@ function OfflineSync() {
     window.addEventListener('online', sync);
     const timer = window.setInterval(sync, 60_000);
     return () => { window.removeEventListener('online', sync); window.clearInterval(timer); };
-  }, [shop.id, session.user.id, qc, toast]);
+  }, [shop, session.user.id, qc, toast]);
   return null;
 }
 
