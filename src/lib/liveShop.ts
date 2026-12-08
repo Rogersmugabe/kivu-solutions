@@ -6,6 +6,8 @@ declare global {
   interface Window {
     /** Set by the development sample backend (src/dev/mockBackend.ts) in place of Supabase Realtime. */
     __kivuWatchShop?: Watcher;
+    /** Same, in place of Realtime for order items. */
+    __kivuWatchOrders?: Watcher;
   }
 }
 
@@ -18,6 +20,17 @@ export function watchShop(shopId: string, onChange: () => void): () => void {
   const channel = supabase
     .channel(`shop-${shopId}`)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'shops', filter: `id=eq.${shopId}` }, () => onChange())
+    .subscribe();
+  return () => { void supabase.removeChannel(channel); };
+}
+
+/** Calls onChange whenever an order item of this shop is added or changes: sent to the kitchen, seen,
+ *  ready, served (hospitality_tab_items is in the supabase_realtime publication, migration 012). */
+export function watchOrders(shopId: string, onChange: () => void): () => void {
+  if (window.__kivuWatchOrders) return window.__kivuWatchOrders(shopId, onChange);
+  const channel = supabase
+    .channel(`orders-${shopId}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'hospitality_tab_items', filter: `shop_id=eq.${shopId}` }, () => onChange())
     .subscribe();
   return () => { void supabase.removeChannel(channel); };
 }

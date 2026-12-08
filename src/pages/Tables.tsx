@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Send, Receipt as ReceiptIcon, ChefHat, Trash2, Gift, BookOpen, UtensilsCrossed, Check } from 'lucide-react';
+import { Plus, Send, Receipt as ReceiptIcon, ChefHat, Trash2, Gift, BookOpen, UtensilsCrossed, Check, Eye, Bell, BellRing, CheckCheck } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { useShop } from '@/auth/AuthProvider';
 import { useAction, useProducts, useTabItems, useTables, useTabs } from '@/data/hooks';
 import { isShopBar } from '@/lib/access';
@@ -10,6 +11,29 @@ import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Noti
 import { formatTime, money } from '@/lib/format';
 import { rows, rpc, supabase } from '@/lib/supabase';
 import type { HospitalityItem, HospitalityTab } from '@/lib/types';
+import { STAGE_LABELS, STAGE_TONES, kitchenTickets, orderStage, type AlertMode } from '@/lib/orders';
+import { askNotificationPermission, notificationsAllowed, notificationsSupported, playChime, saveAlertMode, unlockSound } from '@/lib/alerts';
+import { useAlertMode } from '@/components/OrderAlerts';
+
+const ALERT_OPTIONS: { value: AlertMode; label: string; hint: string }[] = [
+  { value: 'new', label: 'New orders', hint: 'For the kitchen or bar: a sound when a waiter sends an order.' },
+  { value: 'ready', label: 'Ready orders', hint: 'For waiters: a sound when the kitchen says an order is ready.' },
+  { value: 'both', label: 'Both', hint: 'For a small place where one person does both.' },
+  { value: 'off', label: 'Off', hint: 'No sound on this device.' }
+];
+
+/** Who did a step and when, for the order status badge. */
+function stageNote(i: HospitalityItem) {
+  const parts = [
+    i.sent_at && `Sent ${formatTime(i.sent_at)}`,
+    i.seen_at && `Seen ${formatTime(i.seen_at)}${i.seen_by_name ? ` by ${i.seen_by_name}` : ''}`,
+    i.ready_at && `Ready ${formatTime(i.ready_at)}${i.ready_by_name ? ` by ${i.ready_by_name}` : ''}`,
+    i.served_at && `Served ${formatTime(i.served_at)}${i.served_by_name ? ` by ${i.served_by_name}` : ''}`
+  ].filter(Boolean);
+  return parts.join(' · ');
+}
+
+const minutesSince = (t: string) => Math.max(0, Math.floor((Date.now() - new Date(t).getTime()) / 60000));
 
 const PAY_METHODS = ['Cash', 'Mobile Money', 'Bank'];
 const tabTotal = (items: HospitalityItem[]) => items.reduce((a, i) => a + (i.complimentary ? 0 : Number(i.qty) * Number(i.unit_price)), 0);
@@ -27,9 +51,13 @@ export default function Tables() {
   const isManager = role === 'owner' || role === 'manager';
   const canTakeOrders = role !== 'kitchen';
   const canSettle = role === 'owner' || role === 'manager' || role === 'cashier';
-  const [view, setView] = useState<'floor' | 'kitchen'>(role === 'kitchen' ? 'kitchen' : 'floor');
+  const [params] = useSearchParams();
+  const canPrep = role === 'owner' || role === 'manager' || role === 'cashier' || role === 'kitchen';
+  const [view, setView] = useState<'floor' | 'kitchen'>(role === 'kitchen' || (params.get('view') === 'kitchen' && canPrep) ? 'kitchen' : 'floor');
+  const alertMode = useAlertMode();
+  const [notifyOn, setNotifyOn] = useState(notificationsAllowed());
   const [openTabId, setOpenTabId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<'table' | 'tab' | 'settle' | 'wastage' | 'recipe' | null>(null);
+  const [dialog, setDialog] = useState<'table' | 'tab' | 'settle' | 'wastage' | 'recipe' | 'alerts' | null>(null);
   const [line, setLine] = useState({ productId: '', qty: 1, note: '', complimentary: false });
   const [tableForm, setTableForm] = useState({ name: '', seats: 4 });
   const [tabForm, setTabForm] = useState({ tableId: '', label: '' });
@@ -53,7 +81,10 @@ export default function Tables() {
   const tabLabel = (t: HospitalityTab) => tableName(t.table_id) || t.label || t.customer_name || 'Counter bill';
   const current = openTabs.find(t => t.id === openTabId) ?? null;
   const currentItems = current ? itemsByTab.get(current.id) ?? [] : [];
-  const tickets = (items.data ?? []).filter(i => i.sent_at && !i.served_at && openTabs.some(t => t.id === i.tab_id));
+  const openIds = new Set(openTabs.map(t => t.id));
+  const tickets = kitchenTickets(items.data ?? [], openIds);
+  const toConfirm = (items.data ?? []).filter(i => openIds.has(i.tab_id) && orderStage(i) === 'sent');
+  const readyToServe = (items.data ?? []).filter(i => openIds.has(i.tab_id) && orderStage(i) === 'ready');
   const productName = (id: string) => (products.data ?? []).find(p => p.id === id)?.name ?? 'Item';
 
   const inv = ['hospitality_tabs', 'hospitality_tab_items', 'hospitality_tables', 'products', 'sales', 'approval_requests'];
@@ -72,6 +103,8 @@ export default function Tables() {
   }, { invalidate: inv, success: r => (r === 'requested' ? 'Complimentary request sent for approval' : r === 'cancelled' ? 'Cancelled' : 'Added to bill') });
   const send = useAction(async (tabId: string) => rpc('hospitality_send_tab', { p_tab_id: tabId }), { invalidate: inv, success: 'Order sent to the kitchen / bar' });
   const served = useAction(async (itemId: string) => rpc('hospitality_mark_served', { p_item_id: itemId }), { invalidate: inv, success: 'Marked as served' });
+  const seen = useAction(async (ids: string[]) => rpc<number>('hospitality_mark_seen', { p_item_ids: ids }), { invalidate: inv, success: 'Order confirmed — the waiter can see you have it' });
+  const ready = useAction(async (ids: string[]) => rpc<number>('hospitality_mark_ready', { p_item_ids: ids }), { invalidate: inv, success: 'Marked ready — the waiter has been told' });
   const settle = useAction(async () => {
     if (!current) return;
     const due = tabTotal(currentItems);
@@ -96,7 +129,8 @@ export default function Tables() {
         title="Tables & orders"
         description="Open bills, send orders to the kitchen or bar, and settle when guests pay."
         actions={<>
-          {role !== 'kitchen' && role !== 'waiter' && <Segmented label="View" value={view} onChange={setView} options={[{ value: 'floor', label: 'Floor' }, { value: 'kitchen', label: `Kitchen (${tickets.length})` }]} />}
+          {role !== 'kitchen' && role !== 'waiter' && <Segmented label="View" value={view} onChange={setView} options={[{ value: 'floor', label: 'Floor' }, { value: 'kitchen', label: `Kitchen (${toConfirm.length + (items.data ?? []).filter(i => openIds.has(i.tab_id) && orderStage(i) === 'seen').length})` }]} />}
+          <Button icon={alertMode === 'off' ? <Bell /> : <BellRing />} onClick={() => { unlockSound(); setNotifyOn(notificationsAllowed()); setDialog('alerts'); }}>Alerts{alertMode === 'off' ? ' off' : ''}</Button>
           {isManager && <Button icon={<BookOpen />} onClick={() => { setRecipe({ menuId: '', parts: [] }); setDialog('recipe'); }}>Recipes</Button>}
           {isManager && <Button icon={<Trash2 />} onClick={() => { setWaste({ productId: '', qty: 1, reason: '' }); setDialog('wastage'); }}>Wastage</Button>}
           {isManager && <Button icon={<Plus />} onClick={() => { setTableForm({ name: '', seats: 4 }); setDialog('table'); }}>Add table</Button>}
@@ -105,24 +139,59 @@ export default function Tables() {
       />
 
       {view === 'kitchen' ? (
-        <Card title="Kitchen & bar queue" description="Orders sent and not yet served" bodyClassName="p-0">
-          {!tickets.length ? <EmptyState icon={<ChefHat />} title="No pending orders" /> : (
-            <ul className="divide-y divide-zinc-100">
-              {tickets.map(i => {
-                const t = openTabs.find(x => x.id === i.tab_id);
-                return (
-                  <li key={i.id} className="flex items-center gap-4 px-5 py-3.5">
-                    <span className="grid size-10 place-items-center rounded-lg bg-zinc-900 text-sm font-bold text-white tabular">{i.qty}</span>
-                    <div className="min-w-0 flex-1"><p className="font-medium">{i.product_name}</p><p className="text-xs text-zinc-500">{t ? tabLabel(t) : 'Bill'} · sent {formatTime(i.sent_at)}{i.note ? ` · ${i.note}` : ''}</p></div>
-                    <Button variant="primary" icon={<Check />} loading={served.isPending && served.variables === i.id} onClick={() => served.mutate(i.id)}>Served</Button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Card>
+        <div className="space-y-3">
+          {!tickets.length ? <div className="card"><EmptyState icon={<ChefHat />} title="No orders waiting" description="New orders from waiters appear here with a sound." /></div> : tickets.map(t => {
+            const tab = openTabs.find(x => x.id === t.tabId);
+            const unseen = t.items.filter(i => orderStage(i) === 'sent');
+            const notReady = t.items.filter(i => orderStage(i) === 'sent' || orderStage(i) === 'seen');
+            const age = minutesSince(t.sentAt);
+            return (
+              <section key={t.key} aria-label={`Order for ${tab ? tabLabel(tab) : 'bill'}`}
+                className={cx('card overflow-hidden', unseen.length ? 'border-red-300 ring-2 ring-red-200' : notReady.length ? '' : 'border-brand-200 bg-brand-50/40')}>
+                <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-zinc-100 px-5 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">{tab ? tabLabel(tab) : 'Bill'}</p>
+                    <p className="text-xs text-zinc-500">Sent {formatTime(t.sentAt)} · {age < 1 ? 'just now' : `${age} min ago`}{tab?.waiter_name ? ` · ${tab.waiter_name}` : ''}</p>
+                  </div>
+                  {canPrep && unseen.length > 0 && <Button variant="primary" icon={<Eye />} loading={seen.isPending && seen.variables?.[0] === unseen[0].id} onClick={() => seen.mutate(unseen.map(i => i.id))}>Seen</Button>}
+                  {canPrep && notReady.length > 0 && <Button variant={unseen.length ? 'secondary' : 'primary'} icon={<CheckCheck />} loading={ready.isPending && ready.variables?.length === notReady.length && ready.variables?.[0] === notReady[0].id} onClick={() => ready.mutate(notReady.map(i => i.id))}>{t.items.length > 1 ? 'All ready' : 'Ready'}</Button>}
+                </header>
+                <ul className="divide-y divide-zinc-100">
+                  {t.items.map(i => {
+                    const stage = orderStage(i);
+                    return (
+                      <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                        <span className="grid size-10 place-items-center rounded-lg bg-zinc-900 text-sm font-bold text-white tabular">{Number(i.qty)}</span>
+                        <div className="min-w-0 flex-1"><p className="font-medium">{i.product_name}</p>{i.note && <p className="text-xs font-medium text-amber-700">{i.note}</p>}</div>
+                        <Badge tone={STAGE_TONES[stage]}>{STAGE_LABELS[stage]}</Badge>
+                        {canPrep && t.items.length > 1 && (stage === 'sent' || stage === 'seen') && <Button size="sm" icon={<Check />} loading={ready.isPending && ready.variables?.length === 1 && ready.variables[0] === i.id} onClick={() => ready.mutate([i.id])}>Ready</Button>}
+                        {stage === 'ready' && <Button size="sm" icon={<Check />} loading={served.isPending && served.variables === i.id} onClick={() => served.mutate(i.id)}>Served</Button>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       ) : (
         <>
+          {readyToServe.length > 0 && (
+            <Card title="Ready to serve" description="The kitchen or bar has finished these. Take them to the table, then mark them served." className="mb-4 border-brand-200" bodyClassName="p-0">
+              <ul className="divide-y divide-zinc-100">
+                {readyToServe.map(i => {
+                  const t = openTabs.find(x => x.id === i.tab_id);
+                  return (
+                    <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                      <BellRing className="size-5 shrink-0 text-brand-600" />
+                      <div className="min-w-0 flex-1"><p className="font-medium">{Number(i.qty)} × {i.product_name} <span className="text-zinc-500">· {t ? tabLabel(t) : 'Bill'}</span></p><p className="text-xs text-zinc-500">Ready {formatTime(i.ready_at)}{i.ready_by_name ? ` · ${i.ready_by_name}` : ''}{i.note ? ` · ${i.note}` : ''}</p></div>
+                      <Button variant="primary" size="sm" icon={<Check />} loading={served.isPending && served.variables === i.id} onClick={() => served.mutate(i.id)}>Served</Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          )}
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
             <Stat label="Open bills" value={openTabs.length} />
             <Stat label="Value of open bills" value={money(openTabs.reduce((a, t) => a + tabTotal(itemsByTab.get(t.id) ?? []), 0))} />
@@ -140,14 +209,14 @@ export default function Tables() {
                     className={cx('card flex min-h-28 flex-col items-start justify-between p-4 text-left transition hover:shadow-md', tab ? 'border-amber-300 bg-amber-50' : 'hover:border-zinc-300')}>
                     <span className="font-semibold">{t.name}</span>
                     <span className="text-xs text-zinc-500">{t.seats ? `${t.seats} seats` : ''}</span>
-                    {tab ? <span className="text-sm font-semibold tabular">{money(tabTotal(itemsByTab.get(tab.id) ?? []))}</span> : <Badge tone="good">Free</Badge>}
+                    {tab ? <span className="flex flex-wrap items-center gap-1.5"><span className="text-sm font-semibold tabular">{money(tabTotal(itemsByTab.get(tab.id) ?? []))}</span><OrderBadge items={itemsByTab.get(tab.id) ?? []} /></span> : <Badge tone="good">Free</Badge>}
                   </button>
                 );
               })}
               {openTabs.filter(t => !t.table_id).map(t => (
                 <button key={t.id} type="button" onClick={() => setOpenTabId(t.id)} className="card flex min-h-28 flex-col items-start justify-between border-amber-300 bg-amber-50 p-4 text-left hover:shadow-md">
                   <span className="font-semibold">{tabLabel(t)}</span><span className="text-xs text-zinc-500">No table · {formatTime(t.opened_at)}</span>
-                  <span className="text-sm font-semibold tabular">{money(tabTotal(itemsByTab.get(t.id) ?? []))}</span>
+                  <span className="flex flex-wrap items-center gap-1.5"><span className="text-sm font-semibold tabular">{money(tabTotal(itemsByTab.get(t.id) ?? []))}</span><OrderBadge items={itemsByTab.get(t.id) ?? []} /></span>
                 </button>
               ))}
             </div>
@@ -166,10 +235,11 @@ export default function Tables() {
             {!currentItems.length ? <p className="text-sm text-zinc-500">Nothing ordered yet.</p> : (
               <ul className="divide-y divide-zinc-100 rounded-xl border border-zinc-200">
                 {currentItems.map(i => (
-                  <li key={i.id} className="flex items-center gap-3 px-4 py-2.5">
-                    <div className="min-w-0 flex-1"><p className="text-sm font-medium">{i.qty} × {i.product_name}</p><p className="text-xs text-zinc-500">{i.note || ''}{i.complimentary ? ' · complimentary' : ''}</p></div>
-                    <Badge tone={i.served_at ? 'good' : i.sent_at ? 'warn' : 'neutral'}>{i.served_at ? 'Served' : i.sent_at ? 'In kitchen' : 'Not sent'}</Badge>
-                    <span className="w-24 text-right text-sm font-semibold tabular">{i.complimentary ? 'Free' : money(Number(i.qty) * Number(i.unit_price))}</span>
+                  <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5">
+                    <div className="min-w-0 basis-full sm:basis-0 sm:flex-1"><p className="text-sm font-medium">{i.qty} × {i.product_name}</p><p className="text-xs text-zinc-500">{[i.note, i.complimentary && 'complimentary', stageNote(i)].filter(Boolean).join(' · ')}</p></div>
+                    <span title={stageNote(i)}><Badge tone={STAGE_TONES[orderStage(i)]}>{STAGE_LABELS[orderStage(i)]}</Badge></span>
+                    {orderStage(i) === 'ready' && <Button size="sm" icon={<Check />} loading={served.isPending && served.variables === i.id} onClick={() => served.mutate(i.id)}>Served</Button>}
+                    <span className="ml-auto w-24 text-right text-sm font-semibold tabular">{i.complimentary ? 'Free' : money(Number(i.qty) * Number(i.unit_price))}</span>
                   </li>
                 ))}
               </ul>
@@ -185,6 +255,27 @@ export default function Tables() {
             )}
           </div>
         )}
+      </Dialog>
+
+      <Dialog open={dialog === 'alerts'} onClose={() => setDialog(null)} title="Order alerts on this device"
+        description="Each phone or tablet chooses for itself. Kivu must be open (it can be in the background) to hear alerts."
+        footer={<><Button icon={<BellRing />} onClick={() => playChime(alertMode === 'ready' ? 'ready' : 'new')}>Test sound</Button><Button variant="primary" onClick={() => setDialog(null)}>Done</Button></>}>
+        <div className="space-y-4">
+          <fieldset className="space-y-2">
+            <legend className="mb-1 text-sm font-medium">Alert me about</legend>
+            {ALERT_OPTIONS.map(o => (
+              <label key={o.value} className={cx('flex cursor-pointer items-start gap-3 rounded-xl border p-3', alertMode === o.value ? 'border-brand-300 bg-brand-50' : 'border-zinc-200')}>
+                <input type="radio" name="alert-mode" className="mt-1" checked={alertMode === o.value} onChange={() => { unlockSound(); saveAlertMode(shop.id, o.value); }} />
+                <span><span className="block text-sm font-medium">{o.label}</span><span className="block text-xs text-zinc-500">{o.hint}</span></span>
+              </label>
+            ))}
+          </fieldset>
+          {notificationsSupported() && (notifyOn
+            ? <Notice tone="good">Notifications are on. You will also be told when Kivu is in the background.</Notice>
+            : <Notice tone="info">Turn on notifications to be told even when another app is in front.{' '}
+                <Button size="sm" className="mt-2" icon={<Bell />} onClick={async () => setNotifyOn(await askNotificationPermission())}>Turn on notifications</Button>
+              </Notice>)}
+        </div>
       </Dialog>
 
       <Dialog open={dialog === 'settle'} onClose={() => setDialog(null)} title="Settle bill" description={current ? `Due ${money(tabTotal(currentItems))}. Split across methods if needed.` : undefined}
@@ -246,4 +337,14 @@ export default function Tables() {
       </Dialog>
     </>
   );
+}
+
+/** A table's order status at a glance: something ready to take out, or waiting for the kitchen. */
+function OrderBadge({ items }: { items: HospitalityItem[] }) {
+  const readyN = items.filter(i => orderStage(i) === 'ready').length;
+  const waitingN = items.filter(i => orderStage(i) === 'sent').length;
+  if (readyN) return <Badge tone="info"><BellRing className="size-3" />{readyN} ready</Badge>;
+  if (waitingN) return <Badge tone="bad">Not seen yet</Badge>;
+  if (items.some(i => orderStage(i) === 'seen')) return <Badge tone="warn">Preparing</Badge>;
+  return null;
 }

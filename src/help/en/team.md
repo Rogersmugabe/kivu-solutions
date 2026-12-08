@@ -22,8 +22,8 @@ The code works once, only for that phone number, and expires after 14 days. Unus
 | Manager | Runs the shop: selling, stock, suppliers, expenses, approvals and reports; can disable staff. No invites, billing or settings |
 | Cashier | Sells, runs their own cash shift and sees their own sales. No discounts |
 | Stock clerk | Receives stock and manages products. Cannot sell or see money totals |
-| Waiter | Opens table bills and sends orders to the kitchen |
-| Kitchen / bar prep | Sees the order queue and marks orders as served |
+| Waiter | Opens table bills, sends orders to the kitchen and marks them served |
+| Kitchen / bar prep | Sees the order queue, confirms new orders and marks them ready |
 
 These limits are enforced by the database as well as the screens: hiding a button is never the only protection.
 

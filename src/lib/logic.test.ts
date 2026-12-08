@@ -5,7 +5,8 @@ import { addSalePayments, billPaymentsByReceipt, bulkPrice, cartTotals, groupRec
 import { parseCsv } from './csv';
 import { sectionTotals, soldIn, tillSections } from './sections';
 import { shiftTotals } from './shifts';
-import type { Expense, HospitalityPayment, Product, Sale, SalePayment, SaleReturn, Shift, Shop } from './types';
+import { defaultAlertMode, kitchenTickets, orderChanges, orderStage } from './orders';
+import type { Expense, HospitalityItem, HospitalityPayment, HospitalityTab, Product, Sale, SalePayment, SaleReturn, Shift, Shop } from './types';
 
 const product = (over: Partial<Product> = {}): Product => ({ id: 'p1', shop_id: 's', name: 'Primus', qty: 48, cost: 700, price: 1000, low_stock: 10, units_per_bulk: 12, ...over });
 const sale = (over: Partial<Sale> = {}): Sale => ({ id: Math.random().toString(36), shop_id: 's', product_name: 'Primus', qty: 1, total: 1000, created_at: '2026-10-30T10:00:00Z', ...over });
@@ -251,5 +252,45 @@ describe('returns and refunds', () => {
     const t = shiftTotals(shift, sales, [], [], [], returns);
     expect(t.refunds).toBe(1000);
     expect(t.expected).toBe(10_000 + 5000 - 1000);
+  });
+});
+
+describe('Kitchen order status (migration 012)', () => {
+  const tab = (over: Partial<HospitalityTab> = {}): HospitalityTab => ({ id: 't1', status: 'open', opened_at: '2026-12-09T10:00:00Z', waiter_user_id: 'w1', ...over });
+  const item = (over: Partial<HospitalityItem> = {}): HospitalityItem => ({ id: 'i1', tab_id: 't1', product_name: 'Brochette', qty: 2, unit_price: 1500, created_at: '2026-12-09T10:00:00Z', ...over });
+
+  it('moves through sent, seen, ready and served', () => {
+    expect(orderStage(item())).toBe('draft');
+    expect(orderStage(item({ sent_at: 'x' }))).toBe('sent');
+    expect(orderStage(item({ sent_at: 'x', seen_at: 'x' }))).toBe('seen');
+    expect(orderStage(item({ sent_at: 'x', seen_at: 'x', ready_at: 'x' }))).toBe('ready');
+    expect(orderStage(item({ sent_at: 'x', ready_at: 'x', served_at: 'x' }))).toBe('served');
+  });
+
+  it('tells the kitchen about newly sent items only', () => {
+    const before = [item(), item({ id: 'i2', sent_at: 'a' })];
+    const after = [item({ sent_at: 'b' }), item({ id: 'i2', sent_at: 'a' }), item({ id: 'i3', sent_at: 'b', tab_id: 'closed' })];
+    const c = orderChanges(before, after, [tab(), tab({ id: 'closed', status: 'closed' })], { userId: 'k', role: 'kitchen' });
+    expect(c.newOrders.map(i => i.id)).toEqual(['i1']);
+    expect(c.ready).toEqual([]);
+  });
+
+  it('tells a waiter only about ready items on their own bills', () => {
+    const before = [item({ sent_at: 'a' }), item({ id: 'i2', tab_id: 't2', sent_at: 'a' })];
+    const after = [item({ sent_at: 'a', ready_at: 'b' }), item({ id: 'i2', tab_id: 't2', sent_at: 'a', ready_at: 'b' })];
+    const tabs = [tab(), tab({ id: 't2', waiter_user_id: 'w2' })];
+    expect(orderChanges(before, after, tabs, { userId: 'w1', role: 'waiter' }).ready.map(i => i.id)).toEqual(['i1']);
+    expect(orderChanges(before, after, tabs, { userId: 'm', role: 'manager' }).ready.map(i => i.id)).toEqual(['i1', 'i2']);
+  });
+
+  it('groups items sent together into one ticket, oldest first', () => {
+    const t = kitchenTickets([
+      item({ id: 'a', sent_at: '2026-12-09T10:05:00Z' }), item({ id: 'b', sent_at: '2026-12-09T10:05:00Z' }),
+      item({ id: 'c', sent_at: '2026-12-09T10:01:00Z', tab_id: 't2' }), item({ id: 'd', sent_at: '2026-12-09T10:00:00Z', served_at: 'x' })
+    ], new Set(['t1', 't2']));
+    expect(t.map(x => x.items.map(i => i.id))).toEqual([['c'], ['a', 'b']]);
+    expect(defaultAlertMode('kitchen')).toBe('new');
+    expect(defaultAlertMode('waiter')).toBe('ready');
+    expect(defaultAlertMode('owner')).toBe('off');
   });
 });

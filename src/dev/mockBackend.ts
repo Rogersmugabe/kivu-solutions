@@ -71,7 +71,7 @@ const db: Record<string, Record<string, unknown>[]> = {
   app_devices: [{ id: 'd1', shop_id: shopId, device_key: 'other', device_label: 'Phone · Android', last_seen: iso(now - 2 * H) }],
   shop_feature_flags: [],
   hospitality_tables: [{ id: 't1', shop_id: shopId, name: 'Table 1', seats: 4, active: true }, { id: 't2', shop_id: shopId, name: 'Terrace', seats: 6, active: true }],
-  hospitality_tabs: [{ id: 'tab1', shop_id: shopId, table_id: 't1', status: 'open', waiter_name: 'Patrick', opened_at: iso(now - 2 * H) }],
+  hospitality_tabs: [{ id: 'tab1', shop_id: shopId, table_id: 't1', status: 'open', waiter_user_id: uid, waiter_name: 'Patrick', opened_at: iso(now - 2 * H) }],
   hospitality_tab_items: [
     { id: 'hi1', shop_id: shopId, tab_id: 'tab1', product_name: 'Brochette', qty: 2, unit_price: 1500, sent_at: iso(now - H), created_at: iso(now - H) },
     { id: 'hi2', shop_id: shopId, tab_id: 'tab1', product_name: 'Primus 72cl', qty: 3, unit_price: 1000, created_at: iso(now - H) }
@@ -133,7 +133,47 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
     }
     return 'applied';
   },
-  hospitality_open_tab: () => 'tab-new',
+  hospitality_open_tab: body => {
+    const id = `tab-${Date.now()}`;
+    db.hospitality_tabs.unshift({ id, shop_id: shopId, table_id: body.p_table_id ?? null, label: body.p_label ?? null, status: 'open', waiter_user_id: uid, waiter_name: 'Demo user', opened_at: new Date().toISOString() });
+    return id;
+  },
+  hospitality_add_item: body => {
+    const p = db.products.find(x => x.id === body.p_product_id) as { name: string; price: number } | undefined;
+    const id = `hi-${Date.now()}`;
+    db.hospitality_tab_items.push({ id, shop_id: shopId, tab_id: body.p_tab_id, product_id: body.p_product_id, product_name: p?.name ?? 'Item', qty: Number(body.p_qty), unit_price: p?.price ?? 0, note: body.p_note ?? null, complimentary: !!body.p_complimentary, created_at: new Date().toISOString(), created_by_name: 'Demo user' });
+    ordersChanged();
+    return id;
+  },
+  // Same rules as migration 012.
+  hospitality_send_tab: body => {
+    const t = new Date().toISOString();
+    for (const i of db.hospitality_tab_items) if (i.tab_id === body.p_tab_id && !i.sent_at) i.sent_at = t;
+    ordersChanged();
+    return null;
+  },
+  hospitality_mark_seen: body => {
+    if (!['owner', 'manager', 'cashier', 'kitchen'].includes(role)) throw new Error('Only kitchen/bar prep, cashier, manager or owner can confirm orders');
+    let n = 0;
+    for (const i of db.hospitality_tab_items) if ((body.p_item_ids as string[]).includes(String(i.id)) && i.sent_at && !i.seen_at && !i.served_at) { Object.assign(i, { seen_at: new Date().toISOString(), seen_by_name: 'Demo user' }); n++; }
+    ordersChanged();
+    return n;
+  },
+  hospitality_mark_ready: body => {
+    if (!['owner', 'manager', 'cashier', 'kitchen'].includes(role)) throw new Error('Only kitchen/bar prep, cashier, manager or owner can mark orders ready');
+    let n = 0;
+    const t = new Date().toISOString();
+    for (const i of db.hospitality_tab_items) if ((body.p_item_ids as string[]).includes(String(i.id)) && i.sent_at && !i.ready_at && !i.served_at) { Object.assign(i, { ready_at: t, ready_by_name: 'Demo user', seen_at: i.seen_at ?? t, seen_by_name: i.seen_by_name ?? 'Demo user' }); n++; }
+    ordersChanged();
+    return n;
+  },
+  hospitality_mark_served: body => {
+    const i = db.hospitality_tab_items.find(x => x.id === body.p_item_id);
+    if (!i || !i.sent_at || i.served_at) throw new Error('Pending order item not found');
+    Object.assign(i, { served_at: new Date().toISOString(), served_by_name: 'Demo user' });
+    ordersChanged();
+    return null;
+  },
   record_sale_cart_v60: body => {
     const parts = body.p_payments as { method: string; amount: number }[];
     const no = String(rpcAnswers.record_sale_cart_v48({ ...body, p_payment: parts.length > 1 ? 'Split' : parts[0].method }));
@@ -250,6 +290,10 @@ function momoPay(body: Record<string, unknown>): Response {
 const shopWatchers = new Set<() => void>();
 const shopChanged = () => setTimeout(() => shopWatchers.forEach(fn => fn()), 300);
 window.__kivuWatchShop = (_shopId, onChange) => { shopWatchers.add(onChange); return () => { shopWatchers.delete(onChange); }; };
+// Same for order items (src/lib/liveShop.ts watchOrders).
+const orderWatchers = new Set<() => void>();
+function ordersChanged() { setTimeout(() => orderWatchers.forEach(fn => fn()), 300); }
+window.__kivuWatchOrders = (_shopId, onChange) => { orderWatchers.add(onChange); return () => { orderWatchers.delete(onChange); }; };
 /** From the browser console: a payment confirmed somewhere else (MoMo on another phone, or
  *  Platinum Tech confirming a bank transfer), e.g. __kivuMock.confirmPayment('pro'). */
 (window as unknown as { __kivuMock: unknown }).__kivuMock = {
@@ -257,6 +301,18 @@ window.__kivuWatchShop = (_shopId, onChange) => { shopWatchers.add(onChange); re
     Object.assign(db.shops[0], { plan, subscription_status: 'active', current_period_end: iso(Date.now() + months * 30 * D), grace_ends_at: null });
     db.subscription_payments.unshift({ id: `pay-${Date.now()}`, shop_id: shopId, plan, months, amount: (({ business: 5000, control: 10000, pro: 20000 } as Record<string, number>)[plan] || 0) * months, status: 'confirmed', payment_method: 'Bank transfer', created_at: new Date().toISOString() });
     shopChanged();
+  },
+  /** Another device (a waiter's phone) sends an order to the kitchen, e.g. __kivuMock.waiterSendsOrder(). */
+  waiterSendsOrder(product = 'Brochette', qty = 2, tabId = 'tab1') {
+    const t = new Date().toISOString();
+    db.hospitality_tab_items.push({ id: `hi-${Date.now()}`, shop_id: shopId, tab_id: tabId, product_name: product, qty, unit_price: 1500, sent_at: t, created_at: t, created_by_name: 'Patrick' });
+    ordersChanged();
+  },
+  /** Another device (the kitchen) marks every waiting order of a bill ready. */
+  kitchenMarksReady(tabId = 'tab1') {
+    const t = new Date().toISOString();
+    for (const i of db.hospitality_tab_items) if (i.tab_id === tabId && i.sent_at && !i.ready_at && !i.served_at) Object.assign(i, { ready_at: t, ready_by_name: 'Chef Jean', seen_at: i.seen_at ?? t, seen_by_name: i.seen_by_name ?? 'Chef Jean' });
+    ordersChanged();
   }
 };
 

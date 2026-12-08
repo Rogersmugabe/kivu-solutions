@@ -11,7 +11,9 @@ This page appears when the business type is **Bar** or **Restaurant** (**Setting
 ## Take an order
 
 1. Open the bill, choose the **item**, **quantity** and a **note** (e.g. *no ice*, *well done*), then add it.
-2. Press **Send to kitchen / bar**. Items show *Not sent*, *In kitchen* or *Served*.
+2. Press **Send to kitchen / bar**. The kitchen hears it straight away.
+3. Each item shows where it is: *Not sent* → *Waiting for kitchen* → *Preparing* (the kitchen has seen it) → *Ready to serve* → *Served*. Tap and hold, or point at, the status to see who did each step and when.
+4. When the kitchen says an order is ready, you hear a sound and it appears under **Ready to serve** at the top of the floor (and as a badge on the table). Take it to the table and press **Served**.
 
 ### Complimentary (free) items
 
@@ -19,7 +21,21 @@ Tick *complimentary* when adding the item. Owners and managers add it straight a
 
 ## Kitchen & bar queue
 
-Kitchen and bar staff see orders sent and not yet served, with notes. Prepare each one and press **Served**.
+Kitchen and bar staff see each order as a ticket: the table, the time it was sent, the items and their notes. Oldest first.
+
+1. A new order plays a sound and its ticket has a red border. Press **Seen** so the waiter knows you have it. Until you do, the sound repeats every 30 seconds and the table shows *Not seen yet*.
+2. When it is finished, press **Ready** (or **All ready** for the whole ticket; each item also has its own **Ready**). The waiter is told at once.
+3. The waiter marks it **Served** when it is on the table, and the ticket leaves the queue.
+
+## Order alerts
+
+Press **Alerts** on Tables & orders to choose, on each phone or tablet, what it should hear:
+
+- **New orders** — the default for kitchen / bar staff.
+- **Ready orders** — the default for waiters. A waiter hears about the bills they opened.
+- **Both**, or **Off** — the default for owners, managers and cashiers.
+
+Alerts play a sound, vibrate the phone and show a message on any page of Kivu. Press **Turn on notifications** to be told also when another app is in front or the screen is off. Kivu has to be open on the device (it can be in the background); a phone where Kivu is closed is not told. Press **Test sound** to check the volume.
 
 ## Settle a bill
 

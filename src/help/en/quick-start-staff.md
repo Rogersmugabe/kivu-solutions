@@ -35,11 +35,13 @@ Kivu shows only the pages your role uses:
 ## Waiter
 
 - Tap a free table to open a bill, add items with notes (e.g. *no ice*), then press **Send to kitchen / bar**.
+- When the kitchen finishes an order you hear a sound and it shows under **Ready to serve**. Take it to the table and press **Served**.
 - A cashier or manager settles the bill when the guests pay.
 
 ## Kitchen / bar prep
 
-- Your screen shows orders sent and not yet served. Prepare them and press **Served**.
+- A new order plays a sound. Press **Seen** so the waiter knows you have it.
+- When it is finished press **Ready** — the waiter is told at once.
 
 ## Always
 

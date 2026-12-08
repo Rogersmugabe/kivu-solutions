@@ -104,6 +104,9 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
   - `011_shop_and_bar.sql` — the "Shop & bar" business type: each product is Shop, Bar or both (one
     shared stock), every new sale is stamped with its section, and a staff member can be limited to
     one section (the database refuses sales and bills outside it).
+  - `012_kitchen_order_status.sql` — kitchen orders go Sent → Seen → Ready → Served, each step with who
+    and when; waiters may mark orders served; order items join Supabase Realtime so the kitchen hears
+    new orders and waiters hear ready ones at once. **Not run yet.**
 - Migrations 004–010 were run on the live database on 2026-12-08, and 011 on 2026-12-09
   (a backup was taken first; backups stay on the owner's computer, not in Git).
 - `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).
