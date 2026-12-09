@@ -132,7 +132,7 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
     confirm, even when Kivu is closed: a trigger on `subscription_payments` calls the
     `payment-alert` Edge Function through pg_net. Each payment is emailed once (`kivu_payment_alerts`);
     an email problem never blocks a payment.
-- Migrations 004–010 were run on the live database on 2026-12-08, and 011–016 on 2026-12-09
+- Migrations 004–010 were run on the live database on 2026-12-08, and 011–017 on 2026-12-09
   (a backup was taken first; backups stay on the owner's computer, not in Git).
 - `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).
 - `supabase/functions/staff-signup` — Edge Function that creates staff logins.
