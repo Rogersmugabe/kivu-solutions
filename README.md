@@ -118,7 +118,7 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
   - `015_momo_merchant_code.sql` — each shop's MTN MoMo Pay merchant code (and a separate one for
     the bar of a shop & bar business), saved by the owner with `update_shop_momo_codes`. Receipts and
     the new table Payment Request print `MOMOPAY: *182*8*1*<code>#`.
-- Migrations 004–010 were run on the live database on 2026-12-08, and 011–014 on 2026-12-09
+- Migrations 004–010 were run on the live database on 2026-12-08, and 011–015 on 2026-12-09
   (a backup was taken first; backups stay on the owner's computer, not in Git).
 - `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).
 - `supabase/functions/staff-signup` — Edge Function that creates staff logins.
