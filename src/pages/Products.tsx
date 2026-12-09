@@ -1,16 +1,17 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Plus, Upload, Package, Pencil } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
-import { useAction, useProducts, useSuppliers, writeAudit } from '@/data/hooks';
+import { useAction, useProducts, useStockBatches, useSuppliers, writeAudit } from '@/data/hooks';
 import { BarcodeScannerButton } from '@/components/BarcodeScanner';
 import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, PageHeader, SearchInput, Segmented, Select, Spinner, Stat } from '@/components/ui';
-import { formatDate, money } from '@/lib/format';
+import { formatAmount, formatDate, money } from '@/lib/format';
 import { baseUnit, bulkUnit, stockStatus, unitsPerBulk } from '@/lib/sales';
 import { parseCsv } from '@/lib/csv';
 import { isMissingFunction, rpc, supabase } from '@/lib/supabase';
-import type { Product, Section } from '@/lib/types';
+import type { Product, Section, StockBatch, Supplier } from '@/lib/types';
 import { isShopBar } from '@/lib/access';
 import { SECTION_LABELS, SECTION_OPTIONS, productSection } from '@/lib/sections';
+import { batchValue, batchesByProduct, priceSpread } from '@/lib/batches';
 import { isPortion, portionCost, portionLabel, portionsLeft, stockItems, wholeItemChoices } from '@/lib/portions';
 
 interface Draft {
@@ -70,6 +71,9 @@ export default function Products() {
   const suppliers = useSuppliers(hasFeature('suppliers') && can('manage_suppliers'));
   const canEdit = can('manage_products');
   const seeMoney = can('see_money');
+  // Stock bought at different prices (migration 014): the batches still holding stock, by product.
+  const batches = useStockBatches(seeMoney);
+  const batchMap = useMemo(() => batchesByProduct(batches.data ?? []), [batches.data]);
   const audit = (action: string, details: Record<string, unknown>) => writeAudit(shop.id, session.user.id, profile.full_name || 'Owner', action, 'product', details);
 
   const [search, setSearch] = useState('');
@@ -176,6 +180,7 @@ export default function Products() {
   }
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft(d => ({ ...d, [k]: v }));
+  const editingBatches = editing && editing !== 'new' && !isPortion(editing) ? batchMap.get(editing.id) ?? [] : [];
 
   return (
     <>
@@ -225,6 +230,7 @@ export default function Products() {
                 {filtered.map(p => {
                   const st = stockStatus(p);
                   const margin = Number(p.price) - Number(p.cost || 0);
+                  const spread = priceSpread(batchMap.get(p.id) ?? []);
                   return (
                     <tr key={p.id} className="hover:bg-zinc-50/70">
                       <td className="td">
@@ -240,7 +246,7 @@ export default function Products() {
                           : <Badge tone={st === 'out' ? 'bad' : st === 'low' ? 'warn' : 'good'}>{+Number(p.qty).toFixed(2)} {baseUnit(p).toLowerCase()}</Badge>}
                         {!isPortion(p) && unitsPerBulk(p) > 1 && <p className="mt-0.5 text-xs text-zinc-500 tabular">{(Number(p.qty) / unitsPerBulk(p)).toFixed(1)} {bulkUnit(p).toLowerCase()}</p>}
                       </td>
-                      {seeMoney && <td className="td text-right tabular text-zinc-600">{money(p.cost)}</td>}
+                      {seeMoney && <td className="td text-right tabular text-zinc-600">{money(p.cost)}{spread.count > 1 && <p className="text-xs text-zinc-500" title="Bought at different prices; the oldest stock sells first">{spread.count} prices · {formatAmount(spread.min)}–{money(spread.max)}</p>}</td>}
                       <td className="td text-right font-medium tabular">{money(p.price)}</td>
                       {seeMoney && <td className="td text-right tabular"><span className={margin < 0 ? 'text-red-600' : 'text-zinc-600'}>{money(margin)}</span></td>}
                       <td className="td text-right">{canEdit && <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => openEditor(p)} aria-label={`Edit ${p.name}`}>Edit</Button>}</td>
@@ -275,7 +281,9 @@ export default function Products() {
           <Field label="Selling price (per base unit)"><MoneyInput value={draft.price} onChange={v => set('price', v)} /></Field>
           {draft.portion_of
             ? <Field label="Cost price" hint={`Follows ${byId.get(draft.portion_of)?.name ?? 'the whole item'}: its cost ÷ ${draft.per_parent}.`}><Input value={money(portionCost(byId.get(draft.portion_of), draft.per_parent))} readOnly disabled /></Field>
-            : <Field label="Cost price (per base unit)" hint="Used for profit and stock value."><MoneyInput value={draft.cost} onChange={v => set('cost', v)} /></Field>}
+            : editingBatches.length
+              ? <Field label="Cost price (average)" hint="Average of the stock left below. Each delivery keeps its own price; a new price comes in when you receive stock."><Input value={money(Number(editing && editing !== 'new' ? editing.cost : draft.cost))} readOnly disabled /></Field>
+              : <Field label="Cost price (per base unit)" hint="Used for profit and stock value."><MoneyInput value={draft.cost} onChange={v => set('cost', v)} /></Field>}
           <Field label="Base unit" hint="How you sell one item."><Input value={draft.base_unit} onChange={e => set('base_unit', e.target.value)} placeholder="Piece, Bottle, Kg" /></Field>
           <Field label="Bulk unit" hint="How you buy in bulk."><Input value={draft.bulk_unit} onChange={e => set('bulk_unit', e.target.value)} placeholder="Carton, Crate" /></Field>
           <Field label="Base units per bulk unit"><Input type="number" min={1} value={draft.units_per_bulk} onChange={e => set('units_per_bulk', Math.max(1, Math.floor(Number(e.target.value) || 1)))} /></Field>
@@ -283,6 +291,7 @@ export default function Products() {
           <Field label="Expiry date"><Input type="date" value={draft.expiry_date} onChange={e => set('expiry_date', e.target.value)} /></Field>
           {editing === 'new' && !draft.portion_of && <Field label="Opening stock" hint="Units you already have. Recorded as an opening-stock movement; later changes go through Stock movements."><Input type="number" min={0} value={draft.qty} onChange={e => set('qty', Math.max(0, Number(e.target.value) || 0))} /></Field>}
           {editing !== 'new' && editing && !draft.portion_of && !isPortion(editing) && <Notice className="sm:col-span-2">Stock quantity ({Number(editing.qty)} {baseUnit(editing).toLowerCase()}) changes only through Stock movements, so every change is recorded.</Notice>}
+          {editingBatches.length > 0 && !draft.portion_of && editing && editing !== 'new' && <BatchList batches={editingBatches} product={editing} suppliers={suppliers.data ?? []} />}
           <PortionFields draft={draft} set={set} choices={wholeItemChoices(list, editing === 'new' ? null : editing)} byId={byId}
             locked={editing !== 'new' && !!editing && !!portionCount.get(editing.id)} />
           {(suppliers.data?.length ?? 0) > 0 && !draft.portion_of && (
@@ -344,6 +353,37 @@ function PortionFields({ draft, set, choices, byId, locked }: {
           Deliveries and stock counts are recorded on {parent.name}.
         </p>
       )}
+    </div>
+  );
+}
+
+/** The stock of one product by the price it was bought at, oldest (sold next) first. */
+function BatchList({ batches, product, suppliers }: { batches: StockBatch[]; product: Product; suppliers: Supplier[] }) {
+  const unit = baseUnit(product).toLowerCase();
+  const supplierName = (id?: string | null) => suppliers.find(s => s.id === id)?.name;
+  return (
+    <div className="rounded-xl border border-zinc-200 sm:col-span-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-zinc-100 px-4 py-3">
+        <p className="text-sm font-medium">Stock by price</p>
+        <p className="text-xs text-zinc-500 tabular">{batches.length} batch{batches.length === 1 ? '' : 'es'} · {money(batchValue(batches))} at cost</p>
+      </div>
+      <ul className="divide-y divide-zinc-100">
+        {batches.map((b, i) => (
+          <li key={b.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-[13px]">
+            <div className="min-w-0">
+              <p className="font-medium">
+                {formatDate(b.received_at)} · {b.source}{supplierName(b.supplier_id) ? ` · ${supplierName(b.supplier_id)}` : ''}
+                {i === 0 && <Badge tone="info" className="ml-2 align-middle">Sells next</Badge>}
+              </p>
+              {b.expiry_date && <p className="text-xs text-zinc-500">Expires {formatDate(b.expiry_date)}</p>}
+            </div>
+            <p className="tabular text-zinc-700">
+              {+Number(b.qty_left).toFixed(2)} of {+Number(b.qty_in).toFixed(2)} {unit} left × <b>{money(Math.round(Number(b.unit_cost)))}</b>
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className="border-t border-zinc-100 px-4 py-2.5 text-xs text-zinc-500">Sales take the oldest stock first, so each sale's cost is what that stock really cost. Voids and refunds go back into the batch they came from.</p>
     </div>
   );
 }

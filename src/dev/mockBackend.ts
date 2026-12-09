@@ -4,6 +4,7 @@
    &role=cashier|manager|stock_clerk|waiter|kitchen, &type=bar, and &shift=none for a user with no open shift,
    &db=old for a database without migration 004). */
 import { SUPABASE_URL } from '@/config';
+import { averageCost, putBack, takeOldestFirst } from '@/lib/batches';
 
 const params = new URLSearchParams(location.search);
 const role = params.get('role') || 'owner';
@@ -110,17 +111,44 @@ function syncPortions() {
     p.cost = Math.round(Number(whole?.cost || 0) / Number(p.portions_per_parent));
   }
 }
-/** A stock change on a portion lands on its whole item; stock never goes below zero. */
-function moveStock(p: MockProduct | undefined, delta: number) {
-  if (!p) return;
-  if (p.portion_of) {
-    const whole = db.products.find(x => x.id === p.portion_of) as MockProduct;
-    const after = Number(whole.qty) + Math.trunc((delta / Number(p.portions_per_parent)) * 1e6) / 1e6;
-    if (after < 0) throw new Error(`Not enough stock for ${p.name}`);
-    whole.qty = after;
-  } else p.qty = Number(p.qty) + delta;
-  syncPortions();
+// Stock batches (migration 014): every delivery keeps its price; stock is sold oldest batch first.
+type MockBatch = { id: string; shop_id: string; product_id: string; seq: number; received_at: string; qty_in: number; qty_left: number; unit_cost: number; source: string; supplier_id?: string | null; purchase_id?: string | null; expiry_date?: string | null; created_by_name?: string | null };
+let batchSeq = 0;
+const stockBatches: MockBatch[] = [];
+function addBatch(productId: string, qty: number, unitCost: number, source: string, extra: Partial<MockBatch> = {}) {
+  stockBatches.push({ id: `b-${++batchSeq}`, shop_id: shopId, product_id: productId, seq: batchSeq, received_at: new Date().toISOString(), qty_in: qty, qty_left: qty, unit_cost: unitCost, source, created_by_name: 'Demo user', ...extra });
 }
+/**
+ * A stock change, as the kivu_portion_stock and kivu_batch_move triggers do it: a portion's change lands
+ * on its whole item, stock never goes below zero, stock out comes from the oldest batch and returns go back
+ * into the batch they left. Returns what the stock taken out cost (the sale's cost).
+ */
+function moveStock(p: MockProduct | undefined, delta: number, delivery?: { cost: number; source: string } & Partial<MockBatch>) {
+  if (!p) return 0;
+  const item = p.portion_of ? db.products.find(x => x.id === p.portion_of) as MockProduct : p;
+  const d = p.portion_of ? Math.trunc((delta / Number(p.portions_per_parent)) * 1e6) / 1e6 : delta;
+  if (Number(item.qty) + d < 0) throw new Error(`Not enough stock for ${p.name}`);
+  const mine = stockBatches.filter(b => b.product_id === item.id);
+  let cost = 0;
+  if (d < 0) cost = takeOldestFirst(mine, -d, Number(item.cost || 0));
+  else if (delivery) { const { cost: c, source, ...extra } = delivery; addBatch(item.id, d, c, source, extra); }
+  else { const rest = putBack(mine, d); if (rest > 0) addBatch(item.id, rest, Number(item.cost || 0), 'Stock added'); }
+  item.qty = Number(item.qty) + d;
+  const avg = averageCost(stockBatches.filter(b => b.product_id === item.id));
+  if (avg !== null) item.cost = avg;
+  syncPortions();
+  return cost;
+}
+// Existing sample stock: Primus has an older batch and a newer, dearer delivery; everything else one batch.
+for (const p of db.products as MockProduct[]) {
+  if (p.portion_of || Number(p.qty) <= 0) continue;
+  if (p.id === 'p-001') {
+    addBatch(p.id, 92, 650, 'Stock before batches', { received_at: iso(now - 10 * D) });
+    addBatch(p.id, 48, 700, 'Stock received', { received_at: iso(now - 3 * D), created_by_name: 'Aline Uwase' });
+    p.cost = averageCost(stockBatches.filter(b => b.product_id === p.id)) ?? p.cost;
+  } else addBatch(p.id, Number(p.qty), Number(p.cost || 0), 'Stock before batches', { received_at: iso(now - 10 * D) });
+}
+(db as Record<string, unknown>).stock_batches = stockBatches;
 syncPortions();
 
 export const mockCalls: { kind: string; name: string; body?: unknown }[] = [];
@@ -153,7 +181,42 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
     if (limit !== undefined && used >= limit) throw new Error(`Kivu Business includes up to ${limit} staff accounts.`);
     return 'NEW123';
   },
-  request_or_void_sale: () => (role === 'owner' || role === 'manager' ? 'voided' : 'requested'),
+  request_or_void_sale: body => {
+    if (role !== 'owner' && role !== 'manager') return 'requested';
+    const sale = db.sales.find(s => s.id === body.p_sale_id) as Record<string, unknown> | undefined;
+    if (sale && sale.status !== 'voided') {
+      moveStock(db.products.find(x => x.id === sale.product_id) as MockProduct | undefined, Number(sale.qty));
+      Object.assign(sale, { status: 'voided', void_reason: body.p_reason ?? null });
+    }
+    return 'voided';
+  },
+  receive_stock: body => {
+    if (!['owner', 'manager', 'stock_clerk'].includes(role)) throw new Error('You do not have permission to receive stock');
+    const p = db.products.find(x => x.id === body.p_product_id) as MockProduct | undefined;
+    if (!p) throw new Error('Product not found');
+    const qty = Number(body.p_qty), total = Number(body.p_total_cost);
+    moveStock(p, qty, { cost: Math.round((total / qty) * 10000) / 10000, source: 'Stock received' });
+    db.stock_purchases.unshift({ id: `sp-${Date.now()}`, shop_id: shopId, product_id: p.id, qty, total_cost: total, created_at: new Date().toISOString(), user_name: 'Demo user' });
+    return null;
+  },
+  record_supplier_purchase_v44: body => {
+    if (role !== 'owner' && role !== 'manager') throw new Error('Only an owner or manager can record supplier purchases');
+    const items = body.p_items as { product_id: string; entered_qty: number; unit_mode?: string; entered_unit_cost: number; expiry_date?: string | null }[];
+    const id = `pu-${Date.now()}`;
+    let total = 0;
+    for (const it of items) {
+      const p = db.products.find(x => x.id === it.product_id) as (MockProduct & { units_per_bulk?: number }) | undefined;
+      if (!p) continue;
+      const per = it.unit_mode === 'bulk' ? Number(p.units_per_bulk || 1) : 1;
+      const qty = Number(it.entered_qty) * per, line = Number(it.entered_qty) * Number(it.entered_unit_cost);
+      total += line;
+      moveStock(p, qty, { cost: Math.round((Number(it.entered_unit_cost) / per) * 10000) / 10000, source: 'Supplier purchase', supplier_id: String(body.p_supplier_id), purchase_id: id, expiry_date: it.expiry_date || null });
+      db.stock_purchases.unshift({ id: `sp-${id}-${p.id}`, shop_id: shopId, product_id: p.id, qty, total_cost: line, created_at: new Date().toISOString(), user_name: 'Demo user' });
+    }
+    const paid = Number(body.p_amount_paid || 0);
+    db.supplier_purchases.unshift({ id, shop_id: shopId, supplier_id: String(body.p_supplier_id), total_amount: total, paid_amount: paid, balance_due: total - paid, invoice_no: (body.p_invoice_no as string) || '', due_date: (body.p_due_date as string) || '', created_at: new Date().toISOString() });
+    return { purchase_id: id, total, new_stock_total: items.length };
+  },
   request_or_adjust_stock: body => {
     if (role !== 'owner' && role !== 'manager') return 'requested';
     const p = db.products.find(x => x.id === body.p_product_id) as (MockProduct & { name: string }) | undefined;
@@ -245,8 +308,8 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
       reason: body.p_reason, shift_id: body.p_refund_method === 'Cash' ? (db.shifts.find(s => s.status === 'open' && s.user_id === uid)?.id ?? null) : null,
       created_by_name: 'Demo user', created_at: new Date().toISOString()
     });
-    const p = db.products.find(x => x.id === sale.product_id) as { qty: number } | undefined;
-    if (p && body.p_restock !== false) p.qty += qty;
+    const p = db.products.find(x => x.id === sale.product_id) as MockProduct | undefined;
+    if (p && body.p_restock !== false) moveStock(p, qty);
     return id;
   },
   record_sale_cart_v48: body => {
@@ -266,8 +329,8 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
     }
     for (const it of items) {
       const p = db.products.find(x => x.id === it.product_id) as { name: string; qty: number; cost?: number; section?: string } | undefined;
-      moveStock(p as MockProduct | undefined, -it.entered_qty);
-      db.sales.unshift({ id: `new-${no}-${it.product_id}`, shop_id: shopId, receipt_no: no, product_id: it.product_id, product_name: p?.name ?? 'Item', qty: it.entered_qty, entered_qty: it.entered_qty, total: it.line_total, cost: Math.round(Number(it.entered_qty) * Number(p?.cost || 0)), payment: body.p_payment, section: sectionFor(p), status: 'completed', created_at: new Date().toISOString(), employee_name: 'Demo user', user_id: uid, shift_id: 'sh1' });
+      const batchCost = moveStock(p as MockProduct | undefined, -it.entered_qty);
+      db.sales.unshift({ id: `new-${no}-${it.product_id}`, shop_id: shopId, receipt_no: no, product_id: it.product_id, product_name: p?.name ?? 'Item', qty: it.entered_qty, entered_qty: it.entered_qty, total: it.line_total, cost: batchCost, payment: body.p_payment, section: sectionFor(p), status: 'completed', created_at: new Date().toISOString(), employee_name: 'Demo user', user_id: uid, shift_id: 'sh1' });
     }
     return no;
   },
@@ -387,7 +450,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   const table = url.pathname.replace('/rest/v1/', '');
   mockCalls.push({ kind: method, name: table, body: method === 'GET' ? undefined : body });
-  if (oldDb && (table === 'sale_returns' || table === 'feature_requests')) return json({ code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache`, details: null, hint: null }, 404);
+  if (oldDb && (table === 'sale_returns' || table === 'feature_requests' || table === 'stock_batches')) return json({ code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache`, details: null, hint: null }, 404);
   // Inserts are kept and returned with an id, like Supabase with .select(); other writes are accepted.
   if (method === 'POST') {
     const added = (Array.isArray(body) ? body : [body]).map((r: Record<string, unknown>) => ({ id: `${table}-${Math.random().toString(16).slice(2, 8)}`, created_at: new Date().toISOString(), ...r }));
@@ -398,6 +461,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   let rowsOut = [...(db[table] ?? [])];
   for (const [k, v] of url.searchParams) {
     if (v.startsWith('eq.') && k !== 'shop_id') rowsOut = rowsOut.filter(r => String(r[k]) === v.slice(3));
+    if (v.startsWith('gt.')) rowsOut = rowsOut.filter(r => Number(r[k]) > Number(v.slice(3)));
     if (v.startsWith('gte.')) rowsOut = rowsOut.filter(r => String(r[k]) >= decodeURIComponent(v.slice(4)));
   }
   const accept = new Headers(init?.headers).get('Accept') || '';

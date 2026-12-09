@@ -6,6 +6,7 @@ import { parseCsv } from './csv';
 import { sectionTotals, soldIn, tillSections } from './sections';
 import { shiftTotals } from './shifts';
 import { defaultAlertMode, kitchenTickets, orderChanges, orderStage } from './orders';
+import { averageCost, batchesByProduct, priceSpread, putBack, takeOldestFirst } from './batches';
 import { portionCost, portionFraction, portionLabel, portionsLeft, stockItems, wholeItemChoices, wholeItemDemand } from './portions';
 import type { Expense, HospitalityItem, HospitalityPayment, HospitalityTab, Product, Sale, SalePayment, SaleReturn, Shift, Shop } from './types';
 
@@ -325,5 +326,42 @@ describe('Portions (migration 013)', () => {
   it('only offers whole items that are not portions or the product itself', () => {
     expect(wholeItemChoices([chicken, leg, half], leg).map(p => p.id)).toEqual(['w']);
     expect(wholeItemChoices([chicken, leg, half], chicken).map(p => p.id)).toEqual([]);
+  });
+});
+
+describe('Stock batches (migration 014)', () => {
+  const batch = (id: string, qtyIn: number, left: number, cost: number, day: number, seq = day) =>
+    ({ id, product_id: 'p1', qty_in: qtyIn, qty_left: left, unit_cost: cost, received_at: `2026-12-0${day}T08:00:00Z`, seq });
+
+  it('sells the oldest stock first and costs each sale exactly', () => {
+    const list = [batch('new', 30, 30, 750, 8), batch('old', 20, 20, 700, 3)];
+    expect(takeOldestFirst(list, 25)).toBe(17_750);
+    expect(list.find(b => b.id === 'old')!.qty_left).toBe(0);
+    expect(list.find(b => b.id === 'new')!.qty_left).toBe(25);
+    expect(averageCost(list)).toBe(750);
+  });
+
+  it('costs stock the batches cannot cover at the fallback cost', () => {
+    expect(takeOldestFirst([batch('a', 2, 2, 500, 1)], 3, 600)).toBe(1_600);
+  });
+
+  it('breaks ties in the same moment by the order batches were recorded', () => {
+    const list = [batch('second', 5, 5, 900, 4, 2), batch('first', 5, 5, 800, 4, 1)];
+    expect(takeOldestFirst(list, 5)).toBe(4_000);
+  });
+
+  it('puts returned stock back into the batch it most recently left', () => {
+    const list = [batch('old', 20, 0, 700, 3), batch('new', 30, 25, 750, 8)];
+    expect(putBack(list, 25)).toBe(0);
+    expect(list.map(b => b.qty_left)).toEqual([20, 30]);
+    expect(putBack(list, 4)).toBe(4);
+  });
+
+  it('shows the average cost, the spread of prices and groups by product', () => {
+    const list = [batch('a', 20, 20, 700, 3), batch('b', 30, 30, 750, 8), { ...batch('c', 5, 0, 900, 9) }];
+    expect(averageCost(list)).toBe(730);
+    expect(priceSpread(list)).toEqual({ count: 2, min: 700, max: 750 });
+    expect(batchesByProduct(list).get('p1')!.map(b => b.id)).toEqual(['a', 'b']);
+    expect(averageCost([])).toBeNull();
   });
 });

@@ -57,4 +57,4 @@ Choose a **period** to see:
 
 **Export for accountant** downloads the figures as a spreadsheet file.
 
-Profit is only as accurate as your **cost prices** — keep them up to date when you receive stock.
+Profit is only as accurate as your **cost prices** — enter what you really paid each time you receive stock; every delivery keeps its own price.

@@ -28,6 +28,19 @@ What happens:
 
 Only owners and managers set portions. A product that already has stock of its own must be brought to 0 with a stock adjustment before it can become a portion. Choose *Not a portion* to turn it back into a normal product.
 
+## Stock bought at different prices
+
+Prices change: you may have 20 Primus bought at 700 RWF and then receive 30 more at 750 RWF. Kivu keeps every delivery as a **batch** with its own price, so nothing is mixed up.
+
+- **Oldest stock sells first.** Selling 25 uses the 20 at 700 first, then 5 at 750, so that sale cost 17,750 RWF and its profit is exact.
+- **Cost price** on the product is the average of the stock left. It changes by itself as batches are sold and received, so you cannot type it while there is stock in batches.
+- **Products** shows *2 prices · 700–750 RWF* under the cost. Open the product (**Edit**) to see **Stock by price**: each batch's date, where it came from (received, supplier purchase with the supplier's name, opening stock), how much is left, its price and expiry. The one marked *Sells next* is the oldest.
+- **Voids and refunds** put the stock back into the batch it came from. Stock counts that find less, wastage and recipe ingredients also use the oldest stock first.
+- **Portions** use the batches of their whole item.
+- Stock you had before batches were switched on is one batch, *Stock before batches*, at the cost price you had then.
+
+Batches change only through deliveries, sales and stock movements; nobody can edit them directly. Owners, managers and stock clerks can see them.
+
 ## Stock movements
 
 **Stock movements** is the record of every unit in and out of the business:
@@ -46,7 +59,7 @@ Filter by type or product to follow one item. The cards show units in, units out
 
 1. **Receive stock**, choose the product (or scan it).
 2. Enter the quantity — in base units or bulk units (e.g. *2 crates* = 24 bottles).
-3. Owners and managers enter the **total cost paid**. It becomes the product's cost price (*Use current cost* keeps the price you already have). For stock clerks, the current cost is kept automatically.
+3. Owners and managers enter the **total cost paid**. The delivery is kept as its own batch at that price; stock you already had keeps the price you paid for it (see *Stock bought at different prices* below). For stock clerks, the current cost is used automatically.
 
 For deliveries with an invoice or money owed, use **Suppliers → Record purchase** instead — it adds stock and tracks the debt.
 

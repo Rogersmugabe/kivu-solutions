@@ -111,6 +111,12 @@ export interface HospitalityPayment { id: string; tab_id: string; method: string
 
 export interface StockPurchase { id: string; product_id: string; product_name?: string | null; qty: number; total_cost?: number | null; created_at: string; user_name?: string | null }
 
+/** One delivery of a product at one price (migration 014). Stock is sold oldest batch first. */
+export interface StockBatch {
+  id: string; shop_id: string; product_id: string; seq?: number; received_at: string; qty_in: number; qty_left: number; unit_cost: number;
+  source: string; supplier_id?: string | null; purchase_id?: string | null; expiry_date?: string | null; created_by_name?: string | null;
+}
+
 export interface StockAdjustment { id: string; product_id: string; product_name?: string | null; qty_before?: number | null; qty_delta: number; qty_after?: number | null; reason?: string | null; created_at: string; requested_by_name?: string | null; applied_by_name?: string | null }
 
 export interface ApprovalRequest { id: string; request_type: string; entity_id?: string | null; status: string; reason?: string | null; payload?: Record<string, unknown> | null; requested_by_name?: string | null; reviewed_by_name?: string | null; created_at: string }

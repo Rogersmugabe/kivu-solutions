@@ -8,7 +8,7 @@ import { useShop } from '@/auth/AuthProvider';
 import { useFeedback } from '@/components/feedback';
 import type {
   ApprovalRequest, AppDevice, AuditLog, Employee, Expense, HospitalityItem, HospitalityPayment, SalePayment, SubscriptionPayment, HospitalityTab, HospitalityTable,
-  Product, Sale, SaleReturn, Shift, StaffInvite, StockAdjustment, StockPurchase, Supplier, SupplierPayment, SupplierPurchase
+  Product, Sale, SaleReturn, Shift, StaffInvite, StockAdjustment, StockBatch, StockPurchase, Supplier, SupplierPayment, SupplierPurchase
 } from '@/lib/types';
 
 /** ISO timestamp for the start of the business day `days` ago (approximate is fine for range queries). */
@@ -36,6 +36,21 @@ export const useExpenses = (days = 30, enabled = true) =>
 
 export const useStockPurchases = (enabled = true) =>
   useShopQuery<StockPurchase>('stock_purchases', enabled, id => supabase.from('stock_purchases').select('*').eq('shop_id', id).order('created_at', { ascending: false }).limit(500));
+
+/** Batches that still have stock, oldest first. Empty until migration 014 has run. */
+export const useStockBatches = (enabled = true) => {
+  const { shop } = useShop();
+  return useQuery<StockBatch[]>({
+    queryKey: ['stock_batches', shop.id],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('stock_batches').select('*').eq('shop_id', shop.id).gt('qty_left', 0)
+        .order('received_at', { ascending: true }).order('seq', { ascending: true }).limit(5000);
+      if (error) { if (isMissingTable(error)) return []; throw error; }
+      return (data ?? []) as StockBatch[];
+    }
+  });
+};
 
 export const useStockAdjustments = (enabled = true) =>
   useShopQuery<StockAdjustment>('stock_adjustments', enabled, id => supabase.from('stock_adjustments').select('*').eq('shop_id', id).order('created_at', { ascending: false }).limit(500));
