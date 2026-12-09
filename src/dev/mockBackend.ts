@@ -79,8 +79,8 @@ const db: Record<string, Record<string, unknown>[]> = {
   ],
   recipe_components: [], hospitality_wastage: [], hospitality_payments: [], sale_payments: [], sale_returns: [],
   feature_requests: [{ id: 'fr1', shop_id: shopId, created_by_name: 'Aline Uwase', kind: 'change', title: 'Show the bar MoMo number on receipts', details: 'Customers ask which number to pay.', status: 'planned', platform_reply: 'Yes, this is planned for the next update.', replied_at: iso(now - D), created_at: iso(now - 3 * D) }],
-  // Kivu's own payment details (migration 016). &paycode=off: none saved yet.
-  kivu_pay_settings: params.get('paycode') === 'off' ? [{ id: true }] : [{ id: true, momo_merchant_code: '123456', momo_name: 'KIVU PLATINUM SOLUTIONS Ltd', airtel_number: '0730000000', airtel_name: 'Kivu Platinum', bank_details: 'Bank of Kigali\nKIVU PLATINUM SOLUTIONS Ltd\n000-0000000-00' }],
+  // Kivu's own payment details (migration 016). &paycode=off: none saved yet; &paycode=number: an MTN number, no code.
+  kivu_pay_settings: params.get('paycode') === 'off' ? [{ id: true }] : params.get('paycode') === 'number' ? [{ id: true, momo_number: '0788000000', momo_name: 'KIVU PLATINUM SOLUTIONS Ltd' }] : [{ id: true, momo_merchant_code: '123456', momo_name: 'KIVU PLATINUM SOLUTIONS Ltd', airtel_number: '0730000000', airtel_name: 'Kivu Platinum', bank_details: 'Bank of Kigali\nKIVU PLATINUM SOLUTIONS Ltd\n000-0000000-00' }],
   subscription_payments: [{ id: 'pay0', shop_id: shopId, plan: 'control', months: 1, amount: 10000, status: 'confirmed', payment_method: 'Mobile Money', provider: 'mtn_momo', covered_from: iso(now - 10 * D).slice(0, 10), covered_to: iso(now + 20 * D).slice(0, 10), created_at: iso(now - 10 * D) }]
 };
 
@@ -198,7 +198,9 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
     if (!mockAdmin) throw new Error('Billing permission required');
     const code = String(body.p_momo_code || '').replace(/\D/g, '');
     if (code && !/^\d{4,12}$/.test(code)) throw new Error('The MoMo Pay merchant code must be 4 to 12 digits.');
-    Object.assign(db.kivu_pay_settings[0], { momo_merchant_code: code || null, momo_name: body.p_momo_name || null, airtel_number: String(body.p_airtel_number || '').replace(/[^0-9+]/g, '') || null, airtel_name: body.p_airtel_name || null, bank_details: body.p_bank_details || null });
+    const momoNumber = String(body.p_momo_number || '').replace(/[^0-9+]/g, '');
+    if (momoNumber && !/^\+?\d{9,15}$/.test(momoNumber)) throw new Error('Enter the MTN MoMo number as a phone number, e.g. 0788123456.');
+    Object.assign(db.kivu_pay_settings[0], { momo_merchant_code: code || null, momo_number: momoNumber || null, momo_name: body.p_momo_name || null, airtel_number: String(body.p_airtel_number || '').replace(/[^0-9+]/g, '') || null, airtel_name: body.p_airtel_name || null, bank_details: body.p_bank_details || null });
     return null;
   },
   duka_admin_overview_v41: () => ({ total_shops: 1, active_shops: 1, inactive_shops: 0, estimated_mrr: 10000 }),

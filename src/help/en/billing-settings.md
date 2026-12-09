@@ -30,10 +30,10 @@ Your requests are listed on the same page with their status (*Sent*, *Planned*, 
 
 ### Pay or change plan
 
-**With Kivu's MoMo Pay code:**
+**By paying Kivu from your phone, then sending the transaction ID:**
 
 1. Press **Pay now** (or **Renew** on your current plan) under the plan you want, and choose 1, 3, 6 or 12 months.
-2. Pay the amount shown from your own phone: dial the code shown (for example **\*182\*8\*1\*code#**; on a phone, **Dial now** opens it for you) and approve with your PIN. Kivu also shows an Airtel Money number and bank details when they are available (**Pay with**).
+2. Pay the amount shown from your own phone: dial what Kivu shows (Kivu's MoMo Pay code, **\*182\*8\*1\*code#**, or, until Kivu has a code, a transfer to Kivu's MTN MoMo number, **\*182\*1\*1\*number\*amount#**; on a phone, **Dial now** opens it for you), check the name MTN shows and approve with your PIN. Kivu also shows an Airtel Money number and bank details when they are available (**Pay with**).
 3. Type the **transaction ID** from the payment message (SMS) and press **Send for confirmation**.
 4. Platinum Tech checks the payment and confirms it. Your plan switches on by itself on every phone and computer of your shop, without a refresh. Until then the payment shows *Being checked*; if it cannot be confirmed it shows *Rejected* with the reason, and you can send the right ID again.
 

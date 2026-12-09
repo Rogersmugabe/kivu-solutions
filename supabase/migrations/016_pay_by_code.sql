@@ -4,8 +4,8 @@
 -- Relworx request was refused with "API disabled for this account").
 --
 -- How it works:
---   1. Platinum Tech saves Kivu's own payment details once (MTN MoMo Pay merchant code, Airtel
---      Money number, bank details) with duka_set_pay_settings. Every signed-in owner can read them.
+--   1. Platinum Tech saves Kivu's own payment details once (MTN MoMo Pay merchant code, or an MTN
+--      MoMo number until the code is ready, Airtel Money number, bank details) with duka_set_pay_settings. Every signed-in owner can read them.
 --   2. The owner pays from their own phone (*182*8*1*<code>#) or by Airtel / bank, then sends the
 --      transaction ID with kivu_submit_manual_payment. The price is set here, never by the phone.
 --      The payment is 'pending' (provider 'manual'): nothing unlocks yet.
@@ -33,12 +33,14 @@ create table if not exists public.kivu_pay_settings (
   id boolean primary key default true check (id),
   momo_merchant_code text check (momo_merchant_code is null or momo_merchant_code ~ '^[0-9]{4,12}$'),
   momo_name text,
+  momo_number text,
   airtel_number text,
   airtel_name text,
   bank_details text,
   updated_at timestamptz default now(),
   updated_by uuid references auth.users(id) on delete set null
 );
+alter table public.kivu_pay_settings add column if not exists momo_number text;
 insert into public.kivu_pay_settings (id) values (true) on conflict (id) do nothing;
 
 alter table public.kivu_pay_settings enable row level security;
@@ -48,7 +50,7 @@ revoke insert, update, delete on public.kivu_pay_settings from public, anon, aut
 grant select on public.kivu_pay_settings to authenticated;
 
 -- 2. Platinum Tech saves the payment details.
-create or replace function public.duka_set_pay_settings(p_momo_code text, p_momo_name text, p_airtel_number text, p_airtel_name text, p_bank_details text)
+create or replace function public.duka_set_pay_settings(p_momo_code text, p_momo_number text, p_momo_name text, p_airtel_number text, p_airtel_name text, p_bank_details text)
 returns void
 language plpgsql
 security definer
@@ -57,14 +59,17 @@ as $$
 declare
   a public.duka_admins%rowtype;
   v_code text := nullif(regexp_replace(coalesce(p_momo_code, ''), '\D', '', 'g'), '');
+  v_momo_number text := nullif(regexp_replace(coalesce(p_momo_number, ''), '[^0-9+]', '', 'g'), '');
   v_airtel text := nullif(regexp_replace(coalesce(p_airtel_number, ''), '[^0-9+]', '', 'g'), '');
 begin
   select * into a from public.duka_admins where user_id = auth.uid() and active = true;
   if not found or a.admin_role not in ('super_admin', 'national_admin', 'billing') then raise exception 'Billing permission required'; end if;
   if v_code is not null and v_code !~ '^[0-9]{4,12}$' then raise exception 'The MoMo Pay merchant code must be 4 to 12 digits.'; end if;
+  if v_momo_number is not null and v_momo_number !~ '^\+?[0-9]{9,15}$' then raise exception 'Enter the MTN MoMo number as a phone number, e.g. 0788123456.'; end if;
 
   update public.kivu_pay_settings
      set momo_merchant_code = v_code,
+         momo_number = v_momo_number,
          momo_name = nullif(left(trim(coalesce(p_momo_name, '')), 80), ''),
          airtel_number = v_airtel,
          airtel_name = nullif(left(trim(coalesce(p_airtel_name, '')), 80), ''),
@@ -74,7 +79,7 @@ begin
    where id;
 
   perform public.log_platform_action('updated Kivu payment details', null, 'pay by code settings',
-    jsonb_build_object('momo_merchant_code', v_code, 'airtel_number', v_airtel));
+    jsonb_build_object('momo_merchant_code', v_code, 'momo_number', v_momo_number, 'airtel_number', v_airtel));
 end;
 $$;
 
@@ -206,11 +211,11 @@ begin
 end;
 $$;
 
-revoke all on function public.duka_set_pay_settings(text, text, text, text, text) from public, anon;
+revoke all on function public.duka_set_pay_settings(text, text, text, text, text, text) from public, anon;
 revoke all on function public.kivu_submit_manual_payment(text, integer, text, text, text) from public, anon;
 revoke all on function public.duka_pending_manual_payments() from public, anon;
 revoke all on function public.duka_review_manual_payment(uuid, boolean, text) from public, anon;
-grant execute on function public.duka_set_pay_settings(text, text, text, text, text) to authenticated;
+grant execute on function public.duka_set_pay_settings(text, text, text, text, text, text) to authenticated;
 grant execute on function public.kivu_submit_manual_payment(text, integer, text, text, text) to authenticated;
 grant execute on function public.duka_pending_manual_payments() to authenticated;
 grant execute on function public.duka_review_manual_payment(uuid, boolean, text) to authenticated;
@@ -220,7 +225,7 @@ grant execute on function public.duka_review_manual_payment(uuid, boolean, text)
 --   drop function if exists public.duka_review_manual_payment(uuid, boolean, text);
 --   drop function if exists public.duka_pending_manual_payments();
 --   drop function if exists public.kivu_submit_manual_payment(text, integer, text, text, text);
---   drop function if exists public.duka_set_pay_settings(text, text, text, text, text);
+--   drop function if exists public.duka_set_pay_settings(text, text, text, text, text, text);
 --   drop table if exists public.kivu_pay_settings;
 -- Manual payments already recorded stay in subscription_payments (provider 'manual').
 -- ----------------------------------------------------------------------------

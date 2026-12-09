@@ -122,9 +122,9 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
     bank) from their phone and send the transaction ID with `kivu_submit_manual_payment` (owner only;
     each ID once; one waiting payment per shop). A Platinum Tech billing admin confirms or rejects it in
     Platform admin (`duka_pending_manual_payments`, `duka_review_manual_payment`); confirming extends the
-    plan and every open device unlocks. Kivu's code, Airtel number and bank details are kept in
+    plan and every open device unlocks. Kivu's code (or, until it has one, an MTN MoMo number to send money to), Airtel number and bank details are kept in
     `kivu_pay_settings` and saved in Platform admin (`duka_set_pay_settings`).
-- Migrations 004–010 were run on the live database on 2026-12-08, and 011–015 on 2026-12-09
+- Migrations 004–010 were run on the live database on 2026-12-08, and 011–016 on 2026-12-09
   (a backup was taken first; backups stay on the owner's computer, not in Git).
 - `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).
 - `supabase/functions/staff-signup` — Edge Function that creates staff logins.

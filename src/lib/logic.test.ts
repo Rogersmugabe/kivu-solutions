@@ -8,7 +8,7 @@ import { shiftTotals } from './shifts';
 import { defaultAlertMode, kitchenTickets, orderChanges, orderStage } from './orders';
 import { averageCost, batchesByProduct, priceSpread, putBack, takeOldestFirst } from './batches';
 import { cleanMerchantCode, isValidMerchantCode, merchantCodeFor, momoPayDial } from './momo';
-import { cleanTxnRef, dialHref, isValidTxnRef, payMethods } from './payByCode';
+import { cleanTxnRef, dialHref, isValidTxnRef, momoSendDial, payMethods, telHref } from './payByCode';
 import { portionCost, portionFraction, portionLabel, portionsLeft, stockItems, wholeItemChoices, wholeItemDemand } from './portions';
 import type { Expense, HospitalityItem, HospitalityPayment, HospitalityTab, Product, Sale, SalePayment, SaleReturn, Shift, Shop } from './types';
 
@@ -391,6 +391,7 @@ describe('Paying for a plan by code (migration 016)', () => {
     expect(payMethods({})).toEqual([]);
     expect(payMethods({ momo_merchant_code: '123456', bank_details: 'BK 000' })).toEqual(['MTN MoMo', 'Bank']);
     expect(payMethods({ airtel_number: '0730000000' })).toEqual(['Airtel Money']);
+    expect(payMethods({ momo_number: '0788000000' })).toEqual(['MTN MoMo']);
   });
   it('keeps the transaction ID as the database does, and checks it the same way', () => {
     expect(cleanTxnRef(' txn 1234 5678 ')).toBe('TXN12345678');
@@ -402,6 +403,8 @@ describe('Paying for a plan by code (migration 016)', () => {
   });
   it('opens the dialer with the MoMo Pay code, # encoded', () => {
     expect(dialHref('051810')).toBe('tel:*182*8*1*051810%23');
+    expect(momoSendDial('078 800 0000', 30000)).toBe('*182*1*1*0788000000*30000#');
+    expect(telHref(momoSendDial('0788000000', 5000))).toBe('tel:*182*1*1*0788000000*5000%23');
     expect(cleanMerchantCode('*182*8*1*051810#')).toBe('051810');
     expect(cleanMerchantCode(' 05 18 10 ')).toBe('051810');
   });

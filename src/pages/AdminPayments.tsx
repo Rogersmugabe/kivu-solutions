@@ -73,14 +73,14 @@ export function AdminManualPayments() {
 export function AdminPaySettings() {
   const qc = useQueryClient();
   const settings = usePaySettings();
-  const [f, setF] = useState({ code: '', momoName: '', airtel: '', airtelName: '', bank: '' });
+  const [f, setF] = useState({ code: '', momoNumber: '', momoName: '', airtel: '', airtelName: '', bank: '' });
   useEffect(() => {
     const s = settings.data;
-    if (s) setF({ code: s.momo_merchant_code ?? '', momoName: s.momo_name ?? '', airtel: s.airtel_number ?? '', airtelName: s.airtel_name ?? '', bank: s.bank_details ?? '' });
+    if (s) setF({ code: s.momo_merchant_code ?? '', momoNumber: s.momo_number ?? '', momoName: s.momo_name ?? '', airtel: s.airtel_number ?? '', airtelName: s.airtel_name ?? '', bank: s.bank_details ?? '' });
   }, [settings.data]);
   const save = useAction(async () => {
     try {
-      await rpc('duka_set_pay_settings', { p_momo_code: cleanMerchantCode(f.code), p_momo_name: f.momoName, p_airtel_number: f.airtel, p_airtel_name: f.airtelName, p_bank_details: f.bank });
+      await rpc('duka_set_pay_settings', { p_momo_code: cleanMerchantCode(f.code), p_momo_number: f.momoNumber, p_momo_name: f.momoName, p_airtel_number: f.airtel, p_airtel_name: f.airtelName, p_bank_details: f.bank });
     } catch (e) { if (isMissingFunction(e)) throw new Error(NEEDS_016); throw e; }
     await qc.invalidateQueries({ queryKey: ['kivu_pay_settings'] });
   }, { success: 'Payment details saved. Owners see them on the Plans page.' });
@@ -92,6 +92,9 @@ export function AdminPaySettings() {
       <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(undefined as never); }}>
         <Field label="MTN MoMo Pay merchant code" hint={code ? `Owners dial ${momoPayDial(code)}` : 'Digits only, e.g. 051810'}>
           <Input value={f.code} onChange={e => setF(v => ({ ...v, code: e.target.value }))} inputMode="numeric" placeholder="e.g. 051810" />
+        </Field>
+        <Field label="MTN MoMo number" hint={code ? 'Not shown while a merchant code is saved.' : 'Until you have a merchant code, owners send money to this number.'}>
+          <Input value={f.momoNumber} onChange={e => setF(v => ({ ...v, momoNumber: e.target.value }))} inputMode="tel" placeholder="078 000 0000" />
         </Field>
         <Field label="Name shown by MTN" hint="So owners know they pay the right account.">
           <Input value={f.momoName} onChange={e => setF(v => ({ ...v, momoName: e.target.value }))} placeholder="KIVU PLATINUM SOLUTIONS Ltd" />

@@ -10,7 +10,7 @@ import { PlanComparison, RECOMMENDED_PLAN, planHighlights } from '@/components/P
 import { formatAmount, formatDate, formatDateTime, money } from '@/lib/format';
 import { callFunction, isMissingFunction, rpc } from '@/lib/supabase';
 import { momoPayDial } from '@/lib/momo';
-import { cleanTxnRef, dialHref, isValidTxnRef, payMethods, type PayMethod, type PaySettings } from '@/lib/payByCode';
+import { cleanTxnRef, dialHref, isValidTxnRef, momoSendDial, payMethods, telHref, type PayMethod, type PaySettings } from '@/lib/payByCode';
 import { copyText } from '@/lib/clipboard';
 
 const STATUS_TONE = { active: 'good', trial: 'info', grace: 'warn', expired: 'bad', suspended: 'bad', cancelled: 'bad' } as const;
@@ -168,7 +168,7 @@ export default function Plans() {
           </Notice>
         )}
         <Notice className="mt-4">{codeEnabled
-          ? 'Press Pay now, pay with MoMo Pay from your phone, then enter the transaction ID from the payment message. Your plan switches on as soon as Platinum Tech confirms it. Paying for the plan you already have adds the months after your current end date.'
+          ? 'Press Pay now, pay with Mobile Money from your phone, then enter the transaction ID from the payment message. Your plan switches on as soon as Platinum Tech confirms it. Paying for the plan you already have adds the months after your current end date.'
           : payEnabled
             ? `Pay with ${networks} Mobile Money and your plan switches on as soon as you approve the payment on your phone. Paying for the plan you already have adds the months after your current end date.`
             : 'Choose a plan and send a request. Platinum Tech confirms your payment and switches your plan.'}</Notice>
@@ -279,7 +279,7 @@ export default function Plans() {
             </div>
             {codeEnabled && payEnabled && (
               <Field label="How do you want to pay?">
-                <Segmented label="How to pay" value={way} onChange={v => { setWay(v); setStartError(null); }} options={[{ value: 'code', label: 'MoMo Pay code' }, { value: 'prompt', label: 'Prompt on my phone' }]} />
+                <Segmented label="How to pay" value={way} onChange={v => { setWay(v); setStartError(null); }} options={[{ value: 'code', label: 'Pay and send the ID' }, { value: 'prompt', label: 'Prompt on my phone' }]} />
               </Field>
             )}
             {way === 'code' ? (
@@ -334,8 +334,10 @@ function PayByCodeFields({ settings, methods, method, setMethod, total, txnRef, 
 }) {
   const [copied, setCopied] = useState<string | null>(null);
   const copy = async (text: string) => { if (await copyText(text)) { setCopied(text); window.setTimeout(() => setCopied(null), 1500); } };
+  // The MoMo Pay code when Kivu has one; until then, money sent to Kivu's MTN MoMo number.
   const code = settings.momo_merchant_code || '';
-  const dial = code ? momoPayDial(code) : '';
+  const momoNumber = settings.momo_number || '';
+  const dial = code ? momoPayDial(code) : momoNumber ? momoSendDial(momoNumber, total) : '';
   const CopyButton = ({ text, label }: { text: string; label: string }) => (
     <Button type="button" size="sm" variant="secondary" icon={<Copy />} onClick={() => void copy(text)}>{copied === text ? 'Copied' : label}</Button>
   );
@@ -348,7 +350,18 @@ function PayByCodeFields({ settings, methods, method, setMethod, total, txnRef, 
         </Field>
       )}
       <ol className="grid gap-3 rounded-lg border border-zinc-200 p-4 text-sm">
-        {method === 'MTN MoMo' && <>
+        {method === 'MTN MoMo' && !code && <>
+          <li>
+            <span className="font-medium">1. Send</span> <span className="font-semibold tabular">{money(total)}</span> with MTN MoMo to <span className="font-mono font-semibold">{momoNumber}</span>{settings.momo_name && <> ({settings.momo_name})</>}: dial <span className="font-mono font-semibold tabular">{dial}</span> and approve with your PIN.
+            <span className="mt-2 flex flex-wrap gap-2">
+              <a href={telHref(dial)} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-ink px-3 text-[13px] font-medium text-white shadow-xs hover:bg-ink-soft sm:hidden"><Phone className="size-4" />Dial now</a>
+              <CopyButton text={momoNumber} label="Copy number" />
+            </span>
+          </li>
+          <li><span className="font-medium">2. Check the name</span> MTN shows before you approve{settings.momo_name ? <>: it must be <span className="font-medium">{settings.momo_name}</span></> : ''}.</li>
+          <li><span className="font-medium">3. Enter the transaction ID</span> from MTN's message below.</li>
+        </>}
+        {method === 'MTN MoMo' && code && <>
           <li>
             <span className="font-medium">1. Dial</span> <span className="font-mono font-semibold tabular">{dial}</span>
             <span className="mt-2 flex flex-wrap gap-2">
