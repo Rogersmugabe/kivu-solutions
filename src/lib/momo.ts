@@ -4,7 +4,8 @@ import type { Shop } from './types';
 
 /** Digits only, as the database keeps them; '' when nothing usable was typed. */
 export function cleanMerchantCode(value: string | null | undefined): string {
-  return String(value ?? '').replace(/\D/g, '');
+  // A pasted dial string (*182*8*1*051810#) keeps only the code, not 182 8 1.
+  return String(value ?? '').replace(/^\s*\*\s*182\s*\*\s*8\s*\*\s*1\s*\*/, '').replace(/\D/g, '');
 }
 
 export function isValidMerchantCode(code: string): boolean {

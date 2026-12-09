@@ -300,7 +300,7 @@ Deno.serve(async req => {
 
     // One payment at a time per shop, so a double tap cannot charge twice.
     const recent = new Date(Date.now() - 5 * 60_000).toISOString();
-    const { data: open } = await admin.from('subscription_payments').select('id').eq('shop_id', who.shop.id).eq('status', 'pending').not('provider', 'is', null).gte('created_at', recent).limit(1);
+    const { data: open } = await admin.from('subscription_payments').select('id').eq('shop_id', who.shop.id).eq('status', 'pending').not('provider', 'is', null).neq('provider', 'manual').gte('created_at', recent).limit(1);
     if (open?.length) return json({ error: 'A payment is already waiting for approval on your phone. Approve it or wait a few minutes.', id: open[0].id }, 409);
 
     const { data: price, error: priceError } = await admin.rpc('kivu_plan_price', { p_plan: plan });

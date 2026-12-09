@@ -30,10 +30,19 @@ Your requests are listed on the same page with their status (*Sent*, *Planned*, 
 
 ### Pay or change plan
 
-**With Mobile Money (instant):**
+**With Kivu's MoMo Pay code:**
+
+1. Press **Pay now** (or **Renew** on your current plan) under the plan you want, and choose 1, 3, 6 or 12 months.
+2. Pay the amount shown from your own phone: dial the code shown (for example **\*182\*8\*1\*code#**; on a phone, **Dial now** opens it for you) and approve with your PIN. Kivu also shows an Airtel Money number and bank details when they are available (**Pay with**).
+3. Type the **transaction ID** from the payment message (SMS) and press **Send for confirmation**.
+4. Platinum Tech checks the payment and confirms it. Your plan switches on by itself on every phone and computer of your shop, without a refresh. Until then the payment shows *Being checked*; if it cannot be confirmed it shows *Rejected* with the reason, and you can send the right ID again.
+
+Each transaction ID can be used once.
+
+**With a prompt on your phone (when available):**
 
 1. Press **Pay now** (or **Renew** on your current plan) under the plan you want.
-2. Choose 1, 3, 6 or 12 months and enter your MTN or Airtel number.
+2. Choose **Prompt on my phone**, then 1, 3, 6 or 12 months, and enter your MTN or Airtel number.
 3. Press **Pay**. A prompt appears on your phone — approve it with your Mobile Money PIN.
 4. Kivu switches your plan as soon as the payment is confirmed. You do not need to refresh: every phone and computer signed in to your shop, yours and your staff's, unlocks within seconds and shows *Kivu … is active*.
 
@@ -41,7 +50,7 @@ Renewing the plan you already have adds the months after your current end date, 
 
 If the prompt does not appear, check pending approvals in your Mobile Money menu. If a payment shows *Pending* later, press **Check status** on the Plans page. **Payment history** lists every payment and the dates it covers.
 
-**By bank transfer, or if Mobile Money payments are not available yet:** press **Request this plan** (or the **Pay by bank transfer** link under the plan), pay using the details Platinum Tech gives you, and Platinum Tech switches your plan once the payment is confirmed. Your open apps unlock by themselves when they do.
+**If no way to pay is shown yet:** press **Request this plan** (or the link under the plan), pay using the details Platinum Tech gives you, and Platinum Tech switches your plan once the payment is confirmed. Your open apps unlock by themselves when they do.
 
 ### When a subscription or trial ends
 

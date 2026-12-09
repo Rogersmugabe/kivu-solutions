@@ -107,7 +107,7 @@ export interface SalePayment { id: string; receipt_no: string; method: string; a
 
 export interface SubscriptionPayment {
   id: string; plan: string; amount: number; months?: number | null; status: 'pending' | 'confirmed' | 'rejected' | 'refunded' | 'failed';
-  payment_method: string; provider?: string | null; payer_phone?: string | null; failure_reason?: string | null;
+  payment_method: string; provider?: string | null; payer_phone?: string | null; failure_reason?: string | null; reference?: string | null;
   covered_from?: string | null; covered_to?: string | null; created_at: string;
 }
 

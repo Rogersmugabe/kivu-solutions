@@ -21,7 +21,7 @@ const mockSection = params.get('section');
 const shopBar = businessType === 'shop_bar';
 /** The x-kivu-section header of the request being answered. */
 let reqSection: string | null = null;
-const need004 = new Set(['record_sale_cart_v61', 'kivu_open_shift', 'kivu_create_products', 'kivu_record_sale_return', 'update_shop_momo_codes']);
+const need004 = new Set(['record_sale_cart_v61', 'kivu_open_shift', 'kivu_create_products', 'kivu_record_sale_return', 'update_shop_momo_codes', 'kivu_submit_manual_payment', 'duka_pending_manual_payments', 'duka_review_manual_payment', 'duka_set_pay_settings']);
 const now = Date.now(), H = 3_600_000, D = 24 * H;
 const iso = (ms: number) => new Date(ms).toISOString();
 const uid = 'u-owner';
@@ -79,6 +79,8 @@ const db: Record<string, Record<string, unknown>[]> = {
   ],
   recipe_components: [], hospitality_wastage: [], hospitality_payments: [], sale_payments: [], sale_returns: [],
   feature_requests: [{ id: 'fr1', shop_id: shopId, created_by_name: 'Aline Uwase', kind: 'change', title: 'Show the bar MoMo number on receipts', details: 'Customers ask which number to pay.', status: 'planned', platform_reply: 'Yes, this is planned for the next update.', replied_at: iso(now - D), created_at: iso(now - 3 * D) }],
+  // Kivu's own payment details (migration 016). &paycode=off: none saved yet.
+  kivu_pay_settings: params.get('paycode') === 'off' ? [{ id: true }] : [{ id: true, momo_merchant_code: '123456', momo_name: 'KIVU PLATINUM SOLUTIONS Ltd', airtel_number: '0730000000', airtel_name: 'Kivu Platinum', bank_details: 'Bank of Kigali\nKIVU PLATINUM SOLUTIONS Ltd\n000-0000000-00' }],
   subscription_payments: [{ id: 'pay0', shop_id: shopId, plan: 'control', months: 1, amount: 10000, status: 'confirmed', payment_method: 'Mobile Money', provider: 'mtn_momo', covered_from: iso(now - 10 * D).slice(0, 10), covered_to: iso(now + 20 * D).slice(0, 10), created_at: iso(now - 10 * D) }]
 };
 
@@ -157,6 +159,48 @@ export const mockCalls: { kind: string; name: string; body?: unknown }[] = [];
 
 const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
   is_duka_admin: () => mockAdmin,
+  // Paying by code, same checks as supabase/migrations/016.
+  kivu_submit_manual_payment: body => {
+    if (role !== 'owner') throw new Error('Only the business owner can pay for the plan');
+    const prices: Record<string, number> = { business: 5000, control: 10000, pro: 20000 };
+    const months = Number(body.p_months);
+    if (!prices[String(body.p_plan)]) throw new Error('Choose Kivu Business, Kivu Control or Kivu Pro.');
+    if (![1, 3, 6, 12].includes(months)) throw new Error('Choose 1, 3, 6 or 12 months.');
+    const ref = String(body.p_reference || '').replace(/\s/g, '').toUpperCase();
+    if (!/^[A-Z0-9][A-Z0-9./-]{4,39}$/.test(ref)) throw new Error('Enter the transaction ID from the payment message (5 to 40 letters or numbers).');
+    if (db.subscription_payments.some(p => String(p.reference || '').toUpperCase() === ref && ['pending', 'confirmed'].includes(String(p.status)))) throw new Error('This transaction ID has already been sent. Each payment can be used once.');
+    if (db.subscription_payments.some(p => p.provider === 'manual' && p.status === 'pending')) throw new Error('A payment is already waiting for confirmation. Wait for it to be confirmed or rejected.');
+    const id = `pay-${Date.now()}`;
+    db.subscription_payments.unshift({ id, shop_id: shopId, plan: body.p_plan, months, amount: prices[String(body.p_plan)] * months, status: 'pending', payment_method: body.p_method, provider: 'manual', reference: ref, payer_phone: body.p_payer_phone, created_at: new Date().toISOString() });
+    return id;
+  },
+  duka_pending_manual_payments: () => {
+    if (!mockAdmin) throw new Error('Billing permission required');
+    return db.subscription_payments.filter(p => p.provider === 'manual' && p.status === 'pending').map(p => ({ ...p, shop_name: db.shops[0].name, shop_phone: db.shops[0].phone, requested_by_name: 'Aline Uwase' }));
+  },
+  duka_review_manual_payment: body => {
+    if (!mockAdmin) throw new Error('Billing permission required');
+    const pay = db.subscription_payments.find(p => p.id === body.p_payment_id && p.provider === 'manual');
+    if (!pay) throw new Error('Payment not found');
+    if (pay.status !== 'pending') throw new Error(`This payment was already ${pay.status}.`);
+    if (!body.p_approve) {
+      if (!String(body.p_reason || '').trim()) throw new Error('Give the reason, so the owner knows what to do.');
+      Object.assign(pay, { status: 'rejected', failure_reason: String(body.p_reason).trim() });
+      return { status: 'rejected' };
+    }
+    const end = new Date(Date.now() + Number(pay.months) * 30 * D);
+    Object.assign(pay, { status: 'confirmed', covered_from: iso(Date.now()).slice(0, 10), covered_to: iso(end.getTime()).slice(0, 10) });
+    Object.assign(db.shops[0], { plan: pay.plan, subscription_status: 'active', current_period_end: end.toISOString(), grace_ends_at: null });
+    shopChanged();
+    return { status: 'confirmed', plan: pay.plan };
+  },
+  duka_set_pay_settings: body => {
+    if (!mockAdmin) throw new Error('Billing permission required');
+    const code = String(body.p_momo_code || '').replace(/\D/g, '');
+    if (code && !/^\d{4,12}$/.test(code)) throw new Error('The MoMo Pay merchant code must be 4 to 12 digits.');
+    Object.assign(db.kivu_pay_settings[0], { momo_merchant_code: code || null, momo_name: body.p_momo_name || null, airtel_number: String(body.p_airtel_number || '').replace(/[^0-9+]/g, '') || null, airtel_name: body.p_airtel_name || null, bank_details: body.p_bank_details || null });
+    return null;
+  },
   duka_admin_overview_v41: () => ({ total_shops: 1, active_shops: 1, inactive_shops: 0, estimated_mrr: 10000 }),
   duka_admin_shops_v41: () => db.shops.map(s => ({ id: s.id, name: s.name, plan: s.plan, subscription_status: s.subscription_status, district: 'Gasabo', province: 'Kigali' })),
   // Same checks as supabase/migrations/007.
@@ -458,7 +502,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   const table = url.pathname.replace('/rest/v1/', '');
   mockCalls.push({ kind: method, name: table, body: method === 'GET' ? undefined : body });
-  if (oldDb && (table === 'sale_returns' || table === 'feature_requests' || table === 'stock_batches')) return json({ code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache`, details: null, hint: null }, 404);
+  if (oldDb && (table === 'sale_returns' || table === 'feature_requests' || table === 'stock_batches' || table === 'kivu_pay_settings')) return json({ code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache`, details: null, hint: null }, 404);
   // Inserts are kept and returned with an id, like Supabase with .select(); other writes are accepted.
   if (method === 'POST') {
     const added = (Array.isArray(body) ? body : [body]).map((r: Record<string, unknown>) => ({ id: `${table}-${Math.random().toString(16).slice(2, 8)}`, created_at: new Date().toISOString(), ...r }));

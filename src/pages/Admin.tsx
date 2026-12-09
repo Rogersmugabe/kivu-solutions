@@ -8,6 +8,7 @@ import { OFFERED_PLANS, planFor } from '@/lib/access';
 import { addMonths, businessDay, formatDateTime, money } from '@/lib/format';
 import { rpc } from '@/lib/supabase';
 import { AdminFeatureRequests } from './AdminFeatureRequests';
+import { AdminManualPayments, AdminPaySettings } from './AdminPayments';
 
 interface AdminShop { id: string; name: string; province?: string; district?: string; plan?: string; subscription_status?: string; platform_suspended?: boolean; onboarding_status?: string }
 interface Overview { total_shops?: number; active_shops?: number; inactive_shops?: number; needs_assistance?: number; estimated_mrr?: number }
@@ -75,6 +76,9 @@ export default function Admin() {
           </div>
         )}
       </Card>
+
+      <AdminManualPayments />
+      <AdminPaySettings />
 
       <AdminFeatureRequests shopNames={new Map((shops.data ?? []).map(s => [s.id, s.name]))} />
 

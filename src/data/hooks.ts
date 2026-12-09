@@ -6,6 +6,7 @@ import type { PostgrestError } from '@supabase/supabase-js';
 import { isMissingTable, rows, supabase } from '@/lib/supabase';
 import { useShop } from '@/auth/AuthProvider';
 import { useFeedback } from '@/components/feedback';
+import type { PaySettings } from '@/lib/payByCode';
 import type {
   ApprovalRequest, AppDevice, AuditLog, Employee, Expense, HospitalityItem, HospitalityPayment, SalePayment, SubscriptionPayment, HospitalityTab, HospitalityTable,
   Product, Sale, SaleReturn, Shift, StaffInvite, StockAdjustment, StockBatch, StockPurchase, Supplier, SupplierPayment, SupplierPurchase
@@ -96,6 +97,18 @@ export const useHospitalityPayments = (enabled = true) =>
 
 export const useSubscriptionPayments = (enabled = true) =>
   useShopQuery<SubscriptionPayment>('subscription_payments', enabled, id => supabase.from('subscription_payments').select('*').eq('shop_id', id).order('created_at', { ascending: false }).limit(24));
+
+/** Kivu's own payment details for paying by code (migration 016). null until 016 has been run. */
+export const usePaySettings = () =>
+  useQuery<PaySettings | null>({
+    queryKey: ['kivu_pay_settings'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('kivu_pay_settings').select('*').limit(1);
+      if (error) { if (isMissingTable(error)) return null; throw error; }
+      return ((data ?? [])[0] as PaySettings | undefined) ?? null;
+    },
+    staleTime: 5 * 60_000
+  });
 
 /** Parts of split sales. Empty until supabase/migrations/002 has been run (the table is missing). */
 export const useSalePayments = (days = 35) =>

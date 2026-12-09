@@ -8,6 +8,7 @@ import { shiftTotals } from './shifts';
 import { defaultAlertMode, kitchenTickets, orderChanges, orderStage } from './orders';
 import { averageCost, batchesByProduct, priceSpread, putBack, takeOldestFirst } from './batches';
 import { cleanMerchantCode, isValidMerchantCode, merchantCodeFor, momoPayDial } from './momo';
+import { cleanTxnRef, dialHref, isValidTxnRef, payMethods } from './payByCode';
 import { portionCost, portionFraction, portionLabel, portionsLeft, stockItems, wholeItemChoices, wholeItemDemand } from './portions';
 import type { Expense, HospitalityItem, HospitalityPayment, HospitalityTab, Product, Sale, SalePayment, SaleReturn, Shift, Shop } from './types';
 
@@ -381,5 +382,27 @@ describe('MoMo Pay merchant code (migration 015)', () => {
     expect(merchantCodeFor({ ...shop, bar_momo_merchant_code: null }, 'bar')).toBe('111111');
     expect(merchantCodeFor({ ...shop, business_type: 'bar' as const }, 'bar')).toBe('111111');
     expect(merchantCodeFor({ business_type: 'retail' as const }, null)).toBeNull();
+  });
+});
+
+describe('Paying for a plan by code (migration 016)', () => {
+  it('offers only the ways Platinum Tech has saved, MoMo first', () => {
+    expect(payMethods(null)).toEqual([]);
+    expect(payMethods({})).toEqual([]);
+    expect(payMethods({ momo_merchant_code: '123456', bank_details: 'BK 000' })).toEqual(['MTN MoMo', 'Bank']);
+    expect(payMethods({ airtel_number: '0730000000' })).toEqual(['Airtel Money']);
+  });
+  it('keeps the transaction ID as the database does, and checks it the same way', () => {
+    expect(cleanTxnRef(' txn 1234 5678 ')).toBe('TXN12345678');
+    expect(isValidTxnRef('12345678901')).toBe(true);
+    expect(isValidTxnRef('ft24.001/7')).toBe(true);
+    expect(isValidTxnRef('abc')).toBe(false);
+    expect(isValidTxnRef('-12345')).toBe(false);
+    expect(isValidTxnRef('A'.repeat(41))).toBe(false);
+  });
+  it('opens the dialer with the MoMo Pay code, # encoded', () => {
+    expect(dialHref('051810')).toBe('tel:*182*8*1*051810%23');
+    expect(cleanMerchantCode('*182*8*1*051810#')).toBe('051810');
+    expect(cleanMerchantCode(' 05 18 10 ')).toBe('051810');
   });
 });

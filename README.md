@@ -16,7 +16,7 @@ The owner sees every movement of stock and money; staff sign in with their own r
 | Stock | Products · **Stock movements** (one ledger of sales, voids, deliveries, adjustments and wastage) · Suppliers & purchases (supplier debts and payments) | Owner, manager · stock clerk for products & movements |
 | Money | Expenses · Cash shifts (float, blind count for cashiers, pay-outs, Z-reports) · Reports (profit, products, staff, payment methods, accountant export) | Owner, manager · cashiers run their own shift |
 | Team | Staff & roles (invites, enable / disable) · Approvals & activity (void / adjustment requests, exceptions, audit log) | Owner (invites), manager |
-| Account | Plan & billing (pay with Mobile Money — MTN and Airtel through Relworx, or MTN direct; needs migration 003 and the `momo-pay` function; bank by request) · Settings (business, tax, location, signed-in devices) · Platform admin (Platinum Tech only) | Owner · platform admins |
+| Account | Plan & billing (pay with Kivu's MoMo Pay code, Airtel Money or bank and send the transaction ID, confirmed by Platinum Tech — migration 016; or a prompt on the phone through Relworx or MTN direct — migration 003 and the `momo-pay` function) · Settings (business, tax, location, signed-in devices) · Platform admin (Platinum Tech only) | Owner · platform admins |
 | Help | Help & user guide — role-aware guides with search and printing, written in Markdown in `src/help/en/` | Everyone |
 
 ### Roles
@@ -118,6 +118,12 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
   - `015_momo_merchant_code.sql` — each shop's MTN MoMo Pay merchant code (and a separate one for
     the bar of a shop & bar business), saved by the owner with `update_shop_momo_codes`. Receipts and
     the new table Payment Request print `MOMOPAY: *182*8*1*<code>#`.
+  - `016_pay_by_code.sql` — owners pay for their plan with Kivu's own MoMo Pay code (or Airtel Money /
+    bank) from their phone and send the transaction ID with `kivu_submit_manual_payment` (owner only;
+    each ID once; one waiting payment per shop). A Platinum Tech billing admin confirms or rejects it in
+    Platform admin (`duka_pending_manual_payments`, `duka_review_manual_payment`); confirming extends the
+    plan and every open device unlocks. Kivu's code, Airtel number and bank details are kept in
+    `kivu_pay_settings` and saved in Platform admin (`duka_set_pay_settings`).
 - Migrations 004–010 were run on the live database on 2026-12-08, and 011–015 on 2026-12-09
   (a backup was taken first; backups stay on the owner's computer, not in Git).
 - `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).
@@ -157,6 +163,10 @@ The function uses **Relworx** (MTN and Airtel Rwanda) when its secrets are set, 
    npx supabase functions deploy momo-pay --no-verify-jwt --project-ref frduolsneevyndnebxvy
    ```
 Relworx charges real money from the first payment; test with a small plan on your own number.
+
+If every Relworx payment fails with **"API disabled for this account"**, Relworx has not switched on API
+access for the business account: ask Relworx support to enable it. Until then owners can pay with Kivu's
+MoMo Pay code (migration 016), which needs no payment provider.
 
 #### MTN MoMo direct — sandbox setup (testing, no real money)
 
