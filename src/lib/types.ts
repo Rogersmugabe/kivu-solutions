@@ -27,6 +27,10 @@ export interface Shop {
   sector?: string | null;
   cell?: string | null;
   preferred_language?: string | null;
+  /** MTN MoMo Pay merchant code printed on receipts as *182*8*1*<code># (migration 015). */
+  momo_merchant_code?: string | null;
+  /** Shop & bar businesses: the bar's own MoMo Pay code (migration 015). */
+  bar_momo_merchant_code?: string | null;
 }
 
 export interface Profile { id: string; shop_id: string; role: Role; full_name?: string | null }

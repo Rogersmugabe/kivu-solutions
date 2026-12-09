@@ -1,12 +1,13 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Send, Receipt as ReceiptIcon, ChefHat, Trash2, Gift, BookOpen, UtensilsCrossed, Check, Eye, Bell, BellRing, CheckCheck } from 'lucide-react';
+import { Plus, Send, Receipt as ReceiptIcon, ChefHat, Trash2, Gift, BookOpen, UtensilsCrossed, Check, Eye, Bell, BellRing, CheckCheck, Printer } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useShop } from '@/auth/AuthProvider';
 import { useAction, useProducts, useTabItems, useTables, useTabs } from '@/data/hooks';
 import { isShopBar } from '@/lib/access';
 import { soldIn } from '@/lib/sections';
 import { useFeedback } from '@/components/feedback';
+import { PaymentRequest, usePrint } from '@/components/print';
 import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Select, Spinner, Stat, cx } from '@/components/ui';
 import { formatTime, money } from '@/lib/format';
 import { rows, rpc, supabase } from '@/lib/supabase';
@@ -41,6 +42,7 @@ const tabTotal = (items: HospitalityItem[]) => items.reduce((a, i) => a + (i.com
 export default function Tables() {
   const { shop, role } = useShop();
   const { prompt } = useFeedback();
+  const print = usePrint();
   const tables = useTables();
   const tabs = useTabs();
   const items = useTabItems();
@@ -227,6 +229,8 @@ export default function Tables() {
       {/* Bill */}
       <Dialog open={!!current} onClose={() => setOpenTabId(null)} title={current ? tabLabel(current) : ''} description={current ? `Opened ${formatTime(current.opened_at)}${current.waiter_name ? ` by ${current.waiter_name}` : ''}` : undefined} size="lg"
         footer={current && <>
+          {/* The bill to bring to the table before payment, with the shop's MoMo Pay code (migration 015). */}
+          <Button icon={<Printer />} disabled={!currentItems.length} onClick={() => print(<PaymentRequest shop={shop} tab={current} table={tableName(current.table_id)} items={currentItems} section={hybrid ? 'bar' : null} />)}>Print bill</Button>
           {currentItems.some(i => !i.sent_at) && canTakeOrders && <Button icon={<Send />} loading={send.isPending} onClick={() => send.mutate(current.id)}>Send to kitchen / bar</Button>}
           {canSettle && <Button variant="money" icon={<ReceiptIcon />} disabled={!currentItems.length} onClick={() => { setPayments([{ method: 'Cash', amount: tabTotal(currentItems) }]); setDialog('settle'); }}>Settle {money(tabTotal(currentItems))}</Button>}
         </>}>

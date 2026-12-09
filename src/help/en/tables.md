@@ -37,6 +37,10 @@ Press **Alerts** on Tables & orders to choose, on each phone or tablet, what it 
 
 Alerts play a sound, vibrate the phone and show a message on any page of Kivu. Press **Turn on notifications** to be told also when another app is in front or the screen is off. Kivu has to be open on the device (it can be in the background); a phone where Kivu is closed is not told. Press **Test sound** to check the volume.
 
+## Print the bill (Payment Request)
+
+Open the bill and press **Print bill** to print a **Payment Request** for the guests: your business name and phone, every item with its quantity and amount, the total, the table, the time and the waiter, and your MoMo Pay code (set in **Settings**) so they can pay by phone. It is not a receipt; the receipt prints when the bill is settled.
+
 ## Settle a bill
 
 Owners, managers and cashiers can settle.

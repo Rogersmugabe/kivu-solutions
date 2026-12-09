@@ -21,7 +21,7 @@ const mockSection = params.get('section');
 const shopBar = businessType === 'shop_bar';
 /** The x-kivu-section header of the request being answered. */
 let reqSection: string | null = null;
-const need004 = new Set(['record_sale_cart_v61', 'kivu_open_shift', 'kivu_create_products', 'kivu_record_sale_return']);
+const need004 = new Set(['record_sale_cart_v61', 'kivu_open_shift', 'kivu_create_products', 'kivu_record_sale_return', 'update_shop_momo_codes']);
 const now = Date.now(), H = 3_600_000, D = 24 * H;
 const iso = (ms: number) => new Date(ms).toISOString();
 const uid = 'u-owner';
@@ -34,7 +34,7 @@ const db: Record<string, Record<string, unknown>[]> = {
   shops: [{ id: shopId, name: 'Demo Mini Market', plan: mockPlan, ...(mockSub === 'expired' ? { subscription_status: 'active', current_period_end: iso(now - 10 * D), grace_ends_at: iso(now - 7 * D) }
     : mockSub === 'trial-over' ? { subscription_status: 'trial', trial_ends_at: iso(now - 2 * D) }
     : mockSub === 'grace' ? { subscription_status: 'active', current_period_end: iso(now - 1 * D), grace_ends_at: iso(now + 2 * D) }
-    : { subscription_status: 'active', current_period_end: mockPlan === 'one_time' ? null : iso(now + 20 * D) }), business_type: businessType, phone: '+250788000001', receipt_footer: 'Murakoze!', tax_rate: 18, tax_label: 'VAT', tax_number: '100200300' }],
+    : { subscription_status: 'active', current_period_end: mockPlan === 'one_time' ? null : iso(now + 20 * D) }), business_type: businessType, phone: '+250788000001', receipt_footer: 'Murakoze!', tax_rate: 18, tax_label: 'VAT', tax_number: '100200300', ...(oldDb ? {} : { momo_merchant_code: '051810', bar_momo_merchant_code: businessType === 'shop_bar' ? '051811' : null }) }],
   profiles: [{ id: uid, shop_id: shopId, role, full_name: role === 'owner' ? 'Aline Uwase' : `Demo ${role}` }],
   employees: [
     // The real employees.role column stores labels like 'Cashier' and 'Stock Clerk'.
@@ -174,6 +174,14 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
     return null;
   },
   register_app_device: () => ({ revoked: false }),
+  // Migration 015: digits only, 4–12; only a shop & bar business keeps a separate bar code.
+  update_shop_momo_codes: body => {
+    const clean = (v: unknown) => String(v ?? '').replace(/\D/g, '') || null;
+    const code = clean(body.p_code), bar = clean(body.p_bar_code);
+    for (const c of [code, bar]) if (c && !/^\d{4,12}$/.test(c)) throw new Error('The MoMo Pay merchant code must be 4 to 12 digits');
+    Object.assign(db.shops[0], { momo_merchant_code: code, bar_momo_merchant_code: businessType === 'shop_bar' ? bar : null });
+    return null;
+  },
   // Same staff limits as supabase/migrations/008: active staff + unused invites.
   create_staff_invite: () => {
     const limit = ({ business: 3, control: 10 } as Record<string, number | undefined>)[String(db.shops[0].plan)];

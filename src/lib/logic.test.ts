@@ -7,6 +7,7 @@ import { sectionTotals, soldIn, tillSections } from './sections';
 import { shiftTotals } from './shifts';
 import { defaultAlertMode, kitchenTickets, orderChanges, orderStage } from './orders';
 import { averageCost, batchesByProduct, priceSpread, putBack, takeOldestFirst } from './batches';
+import { cleanMerchantCode, isValidMerchantCode, merchantCodeFor, momoPayDial } from './momo';
 import { portionCost, portionFraction, portionLabel, portionsLeft, stockItems, wholeItemChoices, wholeItemDemand } from './portions';
 import type { Expense, HospitalityItem, HospitalityPayment, HospitalityTab, Product, Sale, SalePayment, SaleReturn, Shift, Shop } from './types';
 
@@ -363,5 +364,22 @@ describe('Stock batches (migration 014)', () => {
     expect(priceSpread(list)).toEqual({ count: 2, min: 700, max: 750 });
     expect(batchesByProduct(list).get('p1')!.map(b => b.id)).toEqual(['a', 'b']);
     expect(averageCost([])).toBeNull();
+  });
+});
+
+describe('MoMo Pay merchant code (migration 015)', () => {
+  it('keeps digits only and checks the length', () => {
+    expect(cleanMerchantCode(' 051 810 ')).toBe('051810');
+    expect(isValidMerchantCode('051810')).toBe(true);
+    expect(isValidMerchantCode('12')).toBe(false);
+    expect(momoPayDial('051810')).toBe('*182*8*1*051810#');
+  });
+  it("prints the bar's own code for bar sales of a shop & bar business", () => {
+    const shop = { business_type: 'shop_bar' as const, momo_merchant_code: '111111', bar_momo_merchant_code: '222222' };
+    expect(merchantCodeFor(shop, 'bar')).toBe('222222');
+    expect(merchantCodeFor(shop, 'shop')).toBe('111111');
+    expect(merchantCodeFor({ ...shop, bar_momo_merchant_code: null }, 'bar')).toBe('111111');
+    expect(merchantCodeFor({ ...shop, business_type: 'bar' as const }, 'bar')).toBe('111111');
+    expect(merchantCodeFor({ business_type: 'retail' as const }, null)).toBeNull();
   });
 });

@@ -57,6 +57,7 @@ Pages your plan does not include show a lock for owners (so you can see what an 
 - **Business** — business name, type (shop, bar, restaurant…), phone and the **receipt footer** (e.g. *Thank you — no returns after 7 days*). These print on receipts. Choosing Bar or Restaurant turns on Tables & orders.
 - **Location** — province, district, sector and cell.
 - **Tax** — your TIN and tax rate. Prices include tax; receipts show the tax part.
+- **MoMo Pay on receipts** — your MTN MoMo Pay merchant code (digits only). Receipts and table bills then print **MOMOPAY: \*182\*8\*1\*your code#** so customers can dial and pay you. A shop & bar business can give the bar its own code: bar sales and table bills print the bar's code, shop sales the shop's. Leave it empty to print no MoMo line.
 - **Signed-in devices** — every phone and computer that has used your shop. **Sign out device** for a lost phone or one a former employee used; **Allow again** reverses it.
 
 ## Your account

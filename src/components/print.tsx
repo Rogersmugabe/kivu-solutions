@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { Sale, SaleReturn, Shift, Shop } from '@/lib/types';
+import type { HospitalityItem, HospitalityTab, Sale, SaleReturn, Shift, Shop } from '@/lib/types';
+import { merchantCodeFor, momoPayDial } from '@/lib/momo';
 import { formatAmount, formatDateTime, money } from '@/lib/format';
 import { paymentBreakdown, type BillPayments } from '@/lib/sales';
 
@@ -48,6 +49,45 @@ const Row = ({ left, right, bold }: { left: ReactNode; right: ReactNode; bold?: 
   <div className={`flex justify-between gap-2 ${bold ? 'font-bold' : ''}`}><span>{left}</span><span className="whitespace-nowrap text-right">{right}</span></div>
 );
 
+/* Receipt and Payment Request: a boxed layout like a Rwandan supermarket slip. Every shop prints
+   its own name, phone, footer and MoMo Pay code (migration 015). */
+const Cell = ({ children, className = '' }: { children: ReactNode; className?: string }) => <div className={`border-b border-black px-1.5 py-1 ${className}`}>{children}</div>;
+const Pair = ({ left, right, bold }: { left: ReactNode; right: ReactNode; bold?: boolean }) => (
+  <Cell className={`flex items-end justify-between gap-2 ${bold ? 'font-bold' : ''}`}><span>{left}</span><span className="whitespace-nowrap text-right">{right}</span></Cell>
+);
+const Items = ({ lines }: { lines: { key: string; name: ReactNode; qty: ReactNode; amount: number }[] }) => (
+  <>
+    <Cell className="grid grid-cols-[1fr_auto_auto] gap-x-2 font-bold"><span>Item Name</span><span className="text-right">Qty</span><span className="w-[20mm] text-right">Amount</span></Cell>
+    {lines.map(l => (
+      <Cell key={l.key} className="grid grid-cols-[1fr_auto_auto] gap-x-2"><span className="min-w-0 break-words">{l.name}</span><span className="text-right">{l.qty}</span><span className="w-[20mm] text-right">{formatAmount(l.amount)}</span></Cell>
+    ))}
+  </>
+);
+
+function SlipHeader({ shop, title }: { shop: Shop; title: string }) {
+  return (
+    <Cell className="text-center">
+      <div className="text-[15px] font-bold underline underline-offset-2">{shop.name}</div>
+      {shop.phone && <div>Tel: {shop.phone}</div>}
+      {shop.tax_number && <div>{shop.tax_label || 'VAT'} No: {shop.tax_number}</div>}
+      <div className="mt-1 text-[13px] font-bold underline underline-offset-2">{title}</div>
+    </Cell>
+  );
+}
+
+function SlipFooter({ shop, code, note }: { shop: Shop; code: string | null; note: string }) {
+  return (
+    <>
+      <Cell className="font-bold">{note}</Cell>
+      {code && <Cell className="text-[12px] font-bold">"MOMOPAY: {momoPayDial(code)}"</Cell>}
+      <div className="px-1.5 py-1.5 text-center">{shop.receipt_footer || `Thank you for shopping at ${shop.name}`}</div>
+    </>
+  );
+}
+
+const slipBox = `${slip} border border-black`;
+const qtyText = (n: number) => formatAmount(n);
+
 /** `bills` holds the real payment parts of split sales and table bills (keyed by receipt). */
 export function Receipt({ shop, rows, bills }: { shop: Shop; rows: Sale[]; bills?: BillPayments }) {
   const first = rows[0];
@@ -60,41 +100,51 @@ export function Receipt({ shop, rows, bills }: { shop: Shop; rows: Sale[]; bills
   const tax = rate > 0 ? Math.round((total * rate) / (100 + rate)) : 0;
   const isSplit = /split/i.test(first?.payment || '');
   const split = isSplit ? lines.reduce((acc, r) => { const b = paymentBreakdown(r, lines, bills); return { cash: acc.cash + b.cash, momo: acc.momo + b.momo, bank: acc.bank + b.bank }; }, { cash: 0, momo: 0, bank: 0 }) : null;
+  const sections = [...new Set(rows.map(r => r.section).filter(Boolean))];
+  const count = lines.reduce((a, r) => a + Number(r.entered_qty ?? r.qty ?? 0), 0);
   return (
-    <div className={slip}>
-      <div className="text-center">
-        <div className="text-sm font-bold">{shop.name}</div>
-        {shop.phone && <div>{shop.phone}</div>}
-        {shop.tax_number && <div>{shop.tax_label || 'VAT'} No: {shop.tax_number}</div>}
-      </div>
-      <Line />
-      <Row left="Receipt" right={first?.receipt_no || '—'} />
-      <Row left="Date" right={formatDateTime(first?.created_at)} />
-      <Row left="Served by" right={first?.employee_name || '—'} />
+    <div className={slipBox}>
+      <SlipHeader shop={shop} title={live.length === 0 ? 'VOIDED RECEIPT' : 'Receipt'} />
+      <Pair left="Receipt No" right={<b>{first?.receipt_no || '—'}</b>} />
+      <Items lines={lines.map(r => ({ key: r.id, name: r.product_name, qty: `${qtyText(Number(r.entered_qty ?? r.qty))}${r.sold_unit ? ` ${r.sold_unit}` : ''}`, amount: Number(r.total) + Number(r.discount || 0) }))} />
+      {discount > 0 && <><Pair left="Subtotal" right={formatAmount(gross)} /><Pair left="Discount" right={`-${formatAmount(discount)}`} /></>}
+      <Pair left="Total Amount" right={money(total)} bold />
+      {rate > 0 && <Pair left={`${shop.tax_label || 'VAT'} incl. (${rate}%)`} right={formatAmount(tax)} />}
+      <Pair left="Number of Items" right={qtyText(count)} />
       {/* Shop & bar businesses: which section(s) sold the items (migration 011). */}
-      {rows.some(r => r.section) && <Row left="Section" right={[...new Set(rows.map(r => r.section).filter(Boolean))].map(x => (x === 'bar' ? 'Bar' : 'Shop')).join(' & ')} />}
-      {live.length === 0 && <div className="mt-1 text-center font-bold">*** VOIDED ***</div>}
-      <Line />
-      {lines.map(r => (
-        <div key={r.id} className="mb-1">
-          <div>{r.product_name}</div>
-          <Row left={`  ${r.entered_qty ?? r.qty} ${r.sold_unit || ''} x ${formatAmount((Number(r.total) + Number(r.discount || 0)) / Number(r.entered_qty || r.qty || 1))}`} right={money(Number(r.total) + Number(r.discount || 0))} />
-        </div>
-      ))}
-      <Line />
-      {discount > 0 && <><Row left="Subtotal" right={money(gross)} /><Row left="Discount" right={`-${money(discount)}`} /></>}
-      <Row left="TOTAL" right={money(total)} bold />
-      {rate > 0 && <Row left={`${shop.tax_label || 'VAT'} incl. (${rate}%)`} right={money(tax)} />}
-      <Row left="Paid by" right={isSplit ? 'Split' : first?.payment || 'Cash'} />
+      {sections.length > 0 && <Pair left="Section" right={sections.map(x => (x === 'bar' ? 'Bar' : 'Shop')).join(' & ')} />}
+      <Pair left="Date/Time" right={formatDateTime(first?.created_at)} />
+      <Pair left="Served by" right={first?.employee_name || '—'} />
+      <Pair left="Paid by" right={isSplit ? 'Split' : first?.payment || 'Cash'} />
       {split && <>
-        {split.cash > 0 && <Row left="  Cash" right={money(split.cash)} />}
-        {split.momo > 0 && <Row left="  Mobile Money" right={money(split.momo)} />}
-        {split.bank > 0 && <Row left="  Bank" right={money(split.bank)} />}
+        {split.cash > 0 && <Pair left="  Cash" right={formatAmount(split.cash)} />}
+        {split.momo > 0 && <Pair left="  Mobile Money" right={formatAmount(split.momo)} />}
+        {split.bank > 0 && <Pair left="  Bank" right={formatAmount(split.bank)} />}
       </>}
-      {first?.payment_ref && <Row left="Ref" right={first.payment_ref} />}
-      <Line />
-      <div className="text-center">{shop.receipt_footer || 'Thank you for your business'}</div>
-      <div className="mt-1 text-center text-[9px]">Kivu POS receipt · not an RRA EBM fiscal receipt</div>
+      {first?.payment_ref && <Pair left="Ref" right={first.payment_ref} />}
+      <SlipFooter shop={shop} code={live.length ? merchantCodeFor(shop, sections.length === 1 ? sections[0] : null) : null} note="Not an RRA EBM fiscal receipt" />
+    </div>
+  );
+}
+
+/** The bill a waiter brings to the table before the customer pays (bars and restaurants). */
+export function PaymentRequest({ shop, tab, table, items, section }: { shop: Shop; tab: HospitalityTab; table?: string | null; items: HospitalityItem[]; section?: 'shop' | 'bar' | null }) {
+  const charged = items.filter(i => !i.complimentary);
+  const total = charged.reduce((a, i) => a + Number(i.qty) * Number(i.unit_price), 0);
+  const count = items.reduce((a, i) => a + Number(i.qty || 0), 0);
+  const code = merchantCodeFor(shop, section);
+  return (
+    <div className={slipBox}>
+      <SlipHeader shop={shop} title="Payment Request" />
+      <Pair left="Pay. Request No" right={<b>{tab.id.replace(/-/g, '').slice(0, 8).toUpperCase()}</b>} />
+      <Items lines={items.map(i => ({ key: i.id, name: <>{i.product_name}{i.complimentary ? ' (free)' : ''}</>, qty: qtyText(Number(i.qty)), amount: i.complimentary ? 0 : Number(i.qty) * Number(i.unit_price) }))} />
+      <Pair left="Total Amount" right={money(total)} bold />
+      <Pair left="Number of Items" right={qtyText(count)} />
+      <Pair left="Table No" right={table || tab.label || tab.customer_name || 'Counter'} />
+      <Pair left="Order Date/Time" right={formatDateTime(tab.opened_at)} />
+      <Pair left="Waiter Name" right={tab.waiter_name || '—'} />
+      <Cell className="flex items-end gap-2 pb-2 pt-3">Comment: <span className="flex-1 border-b border-black" /></Cell>
+      <SlipFooter shop={shop} code={code} note="This is not an Official Receipt" />
     </div>
   );
 }

@@ -5,7 +5,8 @@ import { useAction, useDevices } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
 import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Textarea } from '@/components/ui';
 import { formatDateTime } from '@/lib/format';
-import { rpc } from '@/lib/supabase';
+import { cleanMerchantCode, isValidMerchantCode, momoPayDial } from '@/lib/momo';
+import { isMissingFunction, rpc } from '@/lib/supabase';
 import type { BusinessType } from '@/lib/types';
 
 const BUSINESS_TYPES: { value: BusinessType; label: string }[] = [
@@ -19,12 +20,15 @@ export default function Settings() {
   const [biz, setBiz] = useState({ name: '', phone: '', footer: '', type: 'retail' as BusinessType });
   const [loc, setLoc] = useState({ province: '', district: '', sector: '', cell: '' });
   const [tax, setTax] = useState({ rate: 0, label: 'VAT', number: '' });
+  const [momo, setMomo] = useState({ code: '', bar: '' });
+  const hybrid = shop.business_type === 'shop_bar';
   const myKey = (() => { try { return localStorage.getItem('duka_device_key'); } catch { return null; } })();
 
   useEffect(() => {
     setBiz({ name: shop.name || '', phone: shop.phone || '', footer: shop.receipt_footer || '', type: (shop.business_type || 'retail') as BusinessType });
     setLoc({ province: shop.province || '', district: shop.district || '', sector: shop.sector || '', cell: shop.cell || '' });
     setTax({ rate: Number(shop.tax_rate || 0), label: shop.tax_label || 'VAT', number: shop.tax_number || '' });
+    setMomo({ code: shop.momo_merchant_code || '', bar: shop.bar_momo_merchant_code || '' });
   }, [shop]);
 
   const saveBiz = useAction(async () => {
@@ -43,6 +47,19 @@ export default function Settings() {
     await rpc('update_shop_tax_settings', { p_tax_rate: tax.rate, p_tax_label: tax.label.trim() || 'VAT', p_tax_number: tax.number.trim() || null });
     await reloadShop();
   }, { success: 'Tax settings saved' });
+
+  const saveMomo = useAction(async () => {
+    const code = cleanMerchantCode(momo.code), bar = cleanMerchantCode(momo.bar);
+    if (code && !isValidMerchantCode(code)) throw new Error('The MoMo Pay merchant code must be 4 to 12 digits.');
+    if (bar && !isValidMerchantCode(bar)) throw new Error("The bar's MoMo Pay merchant code must be 4 to 12 digits.");
+    try {
+      await rpc('update_shop_momo_codes', { p_code: code || null, p_bar_code: hybrid ? bar || null : null });
+    } catch (e) {
+      if (isMissingFunction(e)) throw new Error('MoMo Pay codes need database update 015 (supabase/migrations/015_momo_merchant_code.sql).');
+      throw e;
+    }
+    await reloadShop();
+  }, { success: 'MoMo Pay code saved' });
 
   const revoke = useAction(async ({ id, reason }: { id: string; reason: string }) => rpc('revoke_app_device', { p_device_id: id, p_reason: reason }), { invalidate: ['app_devices'], success: 'Device signed out' });
   const restore = useAction(async (id: string) => rpc('restore_app_device', { p_device_id: id }), { invalidate: ['app_devices'], success: 'Device allowed again' });
@@ -74,6 +91,19 @@ export default function Settings() {
               </div>
               <Field label="Tax number (TIN)"><Input value={tax.number} onChange={e => setTax(t => ({ ...t, number: e.target.value }))} /></Field>
               <div><Button variant="primary" type="submit" loading={saveTax.isPending}>Save tax</Button></div>
+            </form>
+          </Card>
+          <Card title="MoMo Pay on receipts" description="Your MTN MoMo Pay merchant code. Receipts and table bills print it so customers can dial and pay you.">
+            <form className="grid gap-4" onSubmit={submit(saveMomo)}>
+              <div className={hybrid ? 'grid gap-4 sm:grid-cols-2' : 'grid gap-4'}>
+                <Field label={hybrid ? 'Shop merchant code' : 'Merchant code'} hint={cleanMerchantCode(momo.code) ? `Prints: MOMOPAY: ${momoPayDial(cleanMerchantCode(momo.code))}` : 'Leave empty to print no MoMo Pay line.'}>
+                  <Input inputMode="numeric" value={momo.code} onChange={e => setMomo(m => ({ ...m, code: e.target.value }))} placeholder="e.g. 051810" />
+                </Field>
+                {hybrid && <Field label="Bar merchant code" hint={cleanMerchantCode(momo.bar) ? `Bar receipts print: ${momoPayDial(cleanMerchantCode(momo.bar))}` : 'Empty: the bar prints the shop code.'}>
+                  <Input inputMode="numeric" value={momo.bar} onChange={e => setMomo(m => ({ ...m, bar: e.target.value }))} placeholder="e.g. 051811" />
+                </Field>}
+              </div>
+              <div><Button variant="primary" type="submit" loading={saveMomo.isPending}>Save MoMo Pay code</Button></div>
             </form>
           </Card>
           <Card title="Location">
