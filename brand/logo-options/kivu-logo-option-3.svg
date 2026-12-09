@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 480" width="600" height="480">
+<defs>
+  <linearGradient id="plat" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#f8fafc"/><stop offset=".5" stop-color="#b9c3d1"/><stop offset="1" stop-color="#e6ebf2"/>
+  </linearGradient>
+  <linearGradient id="navy" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#22305a"/><stop offset="1" stop-color="#0b1426"/>
+  </linearGradient>
+  <linearGradient id="blue" x1="0" y1="1" x2="0" y2="0">
+    <stop offset="0" stop-color="#2554e8"/><stop offset="1" stop-color="#5b8cff"/>
+  </linearGradient>
+</defs>
+<rect width="600" height="480" fill="#ffffff"/>
+<g stroke="#14213d" stroke-width="16" stroke-linecap="round" fill="none">
+    <path d="M262 102V254"/><path d="M262 178L344 102"/><path d="M286 156L344 254"/>
+  </g>
+  <circle cx="262" cy="102" r="15" fill="#ffffff" stroke="#14213d" stroke-width="9"/><circle cx="262" cy="254" r="15" fill="#ffffff" stroke="#14213d" stroke-width="9"/><circle cx="344" cy="102" r="15" fill="#ffffff" stroke="#14213d" stroke-width="9"/><circle cx="344" cy="254" r="15" fill="#ffffff" stroke="#14213d" stroke-width="9"/>
+  <circle cx="262" cy="178" r="13" fill="#2554e8" stroke="#ffffff" stroke-width="4"/>
+  <text x="300" y="356" text-anchor="middle" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="62" font-weight="400"
+    letter-spacing="18" fill="#14213d">KIVU</text>
+  <rect x="270" y="372" width="60" height="4" rx="2" fill="#2554e8"/>
+  <text x="300" y="408" text-anchor="middle" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="21" font-weight="600"
+    letter-spacing="5" fill="#14213d">PLATINUM SOLUTIONS Ltd</text>
+</svg>

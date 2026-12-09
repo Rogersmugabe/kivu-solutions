@@ -26,7 +26,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/kivu-192.png', 'icons/kivu-512.png'],
+      includeAssets: ['icons/kivu-192.png', 'icons/kivu-512.png', 'icons/kivu-mark.svg', 'icons/favicon-48.png', 'icons/apple-touch-icon.png'],
       manifest: {
         name: 'Kivu POS',
         short_name: 'Kivu',

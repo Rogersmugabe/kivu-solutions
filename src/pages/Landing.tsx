@@ -7,6 +7,7 @@ import { OFFERED_PLANS } from '@/lib/access';
 import { PlanComparison, RECOMMENDED_PLAN, planHighlights } from '@/components/PlanComparison';
 import { formatAmount } from '@/lib/format';
 import { cx } from '@/components/ui';
+import { BrandMark } from '@/components/BrandMark';
 
 /* Public landing page for visitors who are not signed in. Every claim here comes from what the app
    really does (README, help guides, src/lib/access.ts). No testimonials, logos or usage numbers. */
@@ -27,7 +28,7 @@ const NAV = [['features', 'Features'], ['pricing', 'Pricing'], ['faq', 'FAQ']] a
 function Logo() {
   return (
     <span className="flex items-center gap-2.5">
-      <span className="grid size-9 place-items-center rounded-xl bg-ink text-base font-bold text-white" aria-hidden>K</span>
+      <BrandMark className="h-10" />
       <span className="text-lg font-semibold tracking-tight">Kivu POS</span>
     </span>
   );

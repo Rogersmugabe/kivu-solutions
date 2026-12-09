@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 480" width="600" height="480">
+  <title>KIVU PLATINUM SOLUTIONS Ltd</title>
+  <defs><linearGradient id="plat" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="0.45" stop-color="#dfe4ec"/>
+      <stop offset="0.7" stop-color="#b9c2cf"/><stop offset="1" stop-color="#eef1f5"/></linearGradient>
+    <clipPath id="disc"><circle cx="300" cy="190" r="100"/></clipPath></defs>
+  <circle cx="300" cy="190" r="100" fill="#14213d"/>
+  <g clip-path="url(#disc)">
+    <path d="M190 252 Q215 240 240 252 T290 252 T340 252 T390 252 T440 252 V300 H190Z" fill="#1d4fd8" opacity="0.9"/>
+    <path d="M180 268 Q205 256 230 268 T280 268 T330 268 T380 268 T430 268 V300 H180Z" fill="#3b82f6"/>
+    <path d="M190 284 Q215 272 240 284 T290 284 T340 284 T390 284 T440 284 V300 H190Z" fill="#7cc4ff"/>
+  </g>
+  <g transform="translate(300 176) scale(0.8) translate(-308 -190)">
+    <path d="M255 135H291V168L320 135H362L306.2 195.5L362 245H318L291 221V245H255Z" fill="#ffffff"/>
+  </g>
+  <circle cx="300" cy="190" r="100" fill="none" stroke="url(#plat)" stroke-width="5"/>
+  <text x="300" y="384" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="62" font-weight="800" letter-spacing="12" fill="#14213d">KIVU</text>
+  
+  <text x="300" y="434" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="21" font-weight="600" letter-spacing="5" fill="#2554e8">PLATINUM SOLUTIONS <tspan letter-spacing="1">Ltd</tspan></text>
+</svg>

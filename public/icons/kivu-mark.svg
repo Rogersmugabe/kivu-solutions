@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="210 80 180 190" width="180" height="190">
+<defs>
+  <linearGradient id="plat" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#f8fafc"/><stop offset=".5" stop-color="#b9c3d1"/><stop offset="1" stop-color="#e6ebf2"/>
+  </linearGradient>
+  <linearGradient id="navy" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#22305a"/><stop offset="1" stop-color="#0b1426"/>
+  </linearGradient>
+  <linearGradient id="blue" x1="0" y1="1" x2="0" y2="0">
+    <stop offset="0" stop-color="#2554e8"/><stop offset="1" stop-color="#5b8cff"/>
+  </linearGradient>
+</defs>
+<path d="M233 85H367A8 8 0 0 1 375 93V265L367.5 255L360 265L352.5 255L345 265L337.5 255L330 265L322.5 255L315 265L307.5 255L300 265L292.5 255L285 265L277.5 255L270 265L262.5 255L255 265L247.5 255L240 265L232.5 255L225 265V93A8 8 0 0 1 233 85Z" fill="url(#navy)"/>
+  <g transform="translate(300 160) scale(.74) translate(-308.5 -190)"><path d="M255 135H291V168L320 135H362L306.2 195.5L362 245H318L291 221V245H255Z" fill="#ffffff"/></g>
+  <rect x="252" y="219" width="96" height="5" rx="2.5" fill="url(#plat)"/>
+  <rect x="252" y="232" width="58" height="5" rx="2.5" fill="url(#plat)" opacity=".7"/>
+  <circle cx="340" cy="234.5" r="4.5" fill="#5b8cff"/>
+</svg>

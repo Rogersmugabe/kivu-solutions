@@ -6,6 +6,7 @@ import { FEATURE_MIN_PLAN, PAGE_FEATURE, ROLE_LABELS, planFor, subscriptionStatu
 import { formatDate } from '@/lib/format';
 import { Button, cx } from '@/components/ui';
 import { NAV_GROUPS, ALL_NAV } from './nav';
+import { BrandMark } from '@/components/BrandMark';
 import { useOnlineStatus } from '@/lib/offline';
 
 const COLLAPSE_KEY = 'kivu.sidebar.collapsed';
@@ -38,7 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const sidebar = (isMobile: boolean) => (
     <div className="flex h-full flex-col">
       <div className={cx('flex h-16 items-center gap-3 border-b border-zinc-200/70 px-4', collapsed && !isMobile && 'justify-center px-0')}>
-        <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-ink text-sm font-bold text-white">K</div>
+        <BrandMark className="h-9" />
         {(!collapsed || isMobile) && (
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold leading-tight">{shop.name}</p>

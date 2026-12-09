@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 480" width="600" height="480">
+  <title>KIVU PLATINUM SOLUTIONS Ltd</title>
+  <defs></defs>
+  <path d="M300 190L300 80L395.3 135Z" fill="#f4f6f9"/>
+  <path d="M300 190L395.3 135L395.3 245Z" fill="#d5dbe4"/>
+  <path d="M300 190L395.3 245L300 300Z" fill="#aab4c3"/>
+  <path d="M300 190L300 300L204.7 245Z" fill="#c7cfda"/>
+  <path d="M300 190L204.7 245L204.7 135Z" fill="#e6eaf0"/>
+  <path d="M300 190L204.7 135L300 80Z" fill="#bcc5d2"/>
+  <polygon points="300 80 395.3 135 395.3 245 300 300 204.7 245 204.7 135" fill="none" stroke="#14213d" stroke-width="7" stroke-linejoin="round"/>
+  <g transform="translate(302 190) scale(0.92) translate(-308 -190)">
+    <path d="M255 135h36v110h-36z" fill="#14213d"/><path d="M291 168L320 135H362L291 212Z" fill="#2554e8"/><path d="M291 182L362 245H318L291 221Z" fill="#14213d"/>
+  </g>
+  <text x="300" y="384" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="62" font-weight="800" letter-spacing="12" fill="#14213d">KIVU</text>
+  <rect x="250" y="398" width="100" height="3" rx="1.5" fill="#aab4c3"/>
+  <text x="300" y="434" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="21" font-weight="600" letter-spacing="5" fill="#5b6b82">PLATINUM SOLUTIONS <tspan letter-spacing="1">Ltd</tspan></text>
+</svg>

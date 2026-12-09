@@ -3,6 +3,7 @@ import { Eye, EyeOff, Store, UserRound, BarChart3, ShieldCheck, Boxes } from 'lu
 import { supabase, staffAuthEmail, friendlyError } from '@/lib/supabase';
 import { isValidRwPhone, normalizeRwPhone } from '@/lib/format';
 import { Button, Field, Input, Notice, Segmented, cx } from '@/components/ui';
+import { BrandMark } from '@/components/BrandMark';
 
 type Mode = 'signin' | 'signup';
 
@@ -134,7 +135,7 @@ export function AuthScreen({ blockedMessage }: { blockedMessage?: string }) {
     <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
       <div className="flex flex-col px-6 py-8 sm:px-12">
         <a href="#/welcome" className="flex w-fit items-center gap-2.5 rounded-lg" aria-label="Kivu POS home">
-          <div className="grid size-9 place-items-center rounded-xl bg-ink text-base font-bold text-white">K</div>
+          <BrandMark className="h-10" />
           <span className="text-lg font-semibold tracking-tight">Kivu POS</span>
         </a>
 
