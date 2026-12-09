@@ -1,4 +1,5 @@
 import { OrderAlerts } from '@/components/OrderAlerts';
+import { PaymentAlerts } from '@/components/PaymentAlerts';
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
@@ -149,6 +150,7 @@ function SignedInApp() {
       <OfflineSync />
       <DeviceHeartbeat />
       <OrderAlerts />
+      <PaymentAlerts />
       <Suspense fallback={<Spinner />}>
         <Routes>
           {(Object.keys(PAGES) as PageKey[]).map(page => (

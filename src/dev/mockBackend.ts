@@ -84,6 +84,9 @@ const db: Record<string, Record<string, unknown>[]> = {
   subscription_payments: [{ id: 'pay0', shop_id: shopId, plan: 'control', months: 1, amount: 10000, status: 'confirmed', payment_method: 'Mobile Money', provider: 'mtn_momo', covered_from: iso(now - 10 * D).slice(0, 10), covered_to: iso(now + 20 * D).slice(0, 10), created_at: iso(now - 10 * D) }]
 };
 
+// &pending=1: an owner has already sent a payment for Platinum Tech to confirm (migration 016).
+if (params.get('pending')) db.subscription_payments.unshift({ id: 'pay-waiting', shop_id: shopId, plan: 'control', months: 3, amount: 30000, status: 'pending', payment_method: 'MTN MoMo', provider: 'manual', reference: 'MP20261209001', payer_phone: '0788000001', created_at: iso(now - H) });
+
 // Shop & bar sample: groceries in the shop, beer and kitchen items at the bar, the rest in both.
 const SAMPLE_SECTIONS: Record<string, string> = { 'p-004': 'shop', 'p-005': 'shop', 'p-001': 'bar', 'p-006': 'bar', 'p-007': 'bar' };
 for (const p of db.products as { id: string; section?: string }[]) p.section = shopBar ? SAMPLE_SECTIONS[p.id] ?? 'both' : 'both';

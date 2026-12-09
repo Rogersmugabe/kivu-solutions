@@ -8,6 +8,7 @@ import { Button, cx } from '@/components/ui';
 import { NAV_GROUPS, ALL_NAV } from './nav';
 import { BrandMark } from '@/components/BrandMark';
 import { useOnlineStatus } from '@/lib/offline';
+import { usePendingManualPayments } from '@/components/PaymentAlerts';
 
 const COLLAPSE_KEY = 'kivu.sidebar.collapsed';
 
@@ -16,7 +17,8 @@ function readCollapsed() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { shop, profile, role, pages, hasFeature, signOut } = useShop();
+  const { shop, profile, role, pages, hasFeature, signOut, isPlatformAdmin } = useShop();
+  const toConfirm = usePendingManualPayments(isPlatformAdmin).data?.length ?? 0;
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
@@ -77,6 +79,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <Icon className="size-[18px] shrink-0" aria-hidden />
                       {(!collapsed || isMobile) && <span className="flex-1 truncate">{item.label}</span>}
                       {(!collapsed || isMobile) && locked && <Lock className="size-3.5 opacity-60" aria-label="Upgrade required" />}
+                      {item.key === 'admin' && toConfirm > 0 && (
+                        <span className={cx('rounded-full bg-amber-500 px-1.5 text-[11px] font-semibold leading-5 text-white tabular', collapsed && !isMobile && 'absolute ml-6 -mt-5')} aria-label={`${toConfirm} payments to confirm`}>{toConfirm}</span>
+                      )}
                     </NavLink>
                   </li>
                 );
@@ -119,8 +124,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className={cx('transition-[padding] duration-200', collapsed ? 'lg:pl-[68px]' : 'lg:pl-64')}>
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-zinc-200/70 bg-white/85 px-4 backdrop-blur sm:px-6">
-          <button type="button" className="grid size-9 place-items-center rounded-lg border border-zinc-200 text-zinc-700 lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
+          <button type="button" className="relative grid size-9 place-items-center rounded-lg border border-zinc-200 text-zinc-700 lg:hidden" aria-label={toConfirm ? `Open menu (${toConfirm} payments to confirm)` : 'Open menu'} onClick={() => setMobileOpen(true)}>
             <Menu className="size-[18px]" />
+            {toConfirm > 0 && <span className="absolute -right-1 -top-1 size-2.5 rounded-full bg-amber-500 ring-2 ring-white" aria-hidden />}
           </button>
           <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight">{current?.title ?? 'Kivu'}</h1>
           <span className={cx('hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium sm:inline-flex', online ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>

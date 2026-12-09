@@ -124,6 +124,10 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
     Platform admin (`duka_pending_manual_payments`, `duka_review_manual_payment`); confirming extends the
     plan and every open device unlocks. Kivu's code (or, until it has one, an MTN MoMo number to send money to), Airtel number and bank details are kept in
     `kivu_pay_settings` and saved in Platform admin (`duka_set_pay_settings`).
+    While Kivu is open, billing admins are alerted on every page when a payment arrives (chime, message,
+    a count on Platform admin, and a phone notification when Kivu is in the background after they press
+    **Alert me on this device**). The app checks every 20 seconds; there is no push server, so a closed
+    app is not told.
 - Migrations 004–010 were run on the live database on 2026-12-08, and 011–016 on 2026-12-09
   (a backup was taken first; backups stay on the owner's computer, not in Git).
 - `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).

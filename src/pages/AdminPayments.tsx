@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Clock, XCircle } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { usePendingManualPayments, type ManualPayment } from '@/components/PaymentAlerts';
+import { askNotificationPermission, notificationsAllowed, notificationsSupported, unlockSound } from '@/lib/alerts';
+import { BellRing, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { useAction, usePaySettings } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
 import { Badge, Button, Card, EmptyState, Field, Input, Notice, Spinner, Textarea } from '@/components/ui';
@@ -9,19 +11,15 @@ import { formatDateTime, money } from '@/lib/format';
 import { cleanMerchantCode, momoPayDial } from '@/lib/momo';
 import { isMissingFunction, rpc } from '@/lib/supabase';
 
-/** A payment an owner made by MoMo Pay code, Airtel or bank, waiting for Platinum Tech (migration 016). */
-interface ManualPayment {
-  id: string; shop_id: string; shop_name: string; shop_phone?: string | null; plan: string; months: number; amount: number;
-  payment_method: string; reference: string; payer_phone?: string | null; requested_by_name?: string | null; created_at: string;
-}
-
 const NEEDS_016 = 'Paying by code needs database update 016 (supabase/migrations/016_pay_by_code.sql).';
 
 /** Platform admin: payments to confirm or reject. Confirming switches the shop's plan on at once. */
 export function AdminManualPayments() {
   const qc = useQueryClient();
   const { confirm, prompt } = useFeedback();
-  const list = useQuery({ queryKey: ['admin_manual_payments'], queryFn: () => rpc<ManualPayment[]>('duka_pending_manual_payments'), staleTime: 0, refetchInterval: 30_000 });
+  const list = usePendingManualPayments(true);
+  const [alertsOn, setAlertsOn] = useState(notificationsAllowed());
+  const turnOnAlerts = async () => { unlockSound(); setAlertsOn(await askNotificationPermission()); };
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['admin_manual_payments'] }); void qc.invalidateQueries({ queryKey: ['admin_shops'] }); void qc.invalidateQueries({ queryKey: ['admin_overview'] }); };
   const review = useAction(async ({ id, approve, reason }: { id: string; approve: boolean; reason?: string }) => {
     const r = await rpc<{ status?: string }>('duka_review_manual_payment', { p_payment_id: id, p_approve: approve, p_reason: reason ?? null });
@@ -45,7 +43,10 @@ export function AdminManualPayments() {
   const missing = list.error && isMissingFunction(list.error);
   return (
     <Card title="Payments to confirm" description="Owners who paid with Kivu's MoMo Pay code, Airtel Money or bank. Check each transaction ID on the statement first." className="mt-6" bodyClassName="p-0"
-      actions={list.data?.length ? <Badge tone="warn">{list.data.length} waiting</Badge> : undefined}>
+      actions={<div className="flex flex-wrap items-center gap-2">
+        {list.data?.length ? <Badge tone="warn">{list.data.length} waiting</Badge> : null}
+        {notificationsSupported() && !alertsOn && <Button size="sm" variant="secondary" icon={<BellRing />} onClick={() => void turnOnAlerts()}>Alert me on this device</Button>}
+      </div>}>
       {list.isLoading ? <Spinner /> : missing ? <div className="p-5"><Notice tone="warn">{NEEDS_016}</Notice></div> : list.error ? <div className="p-5"><Notice tone="bad">{(list.error as Error).message}</Notice></div> : !list.data?.length ? (
         <EmptyState icon={<Clock />} title="Nothing to confirm" description="New payments appear here as soon as an owner sends the transaction ID." />
       ) : (
