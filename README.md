@@ -128,11 +128,23 @@ so existing shops keep all their data. SQL for database work lives in `supabase/
     a count on Platform admin, and a phone notification when Kivu is in the background after they press
     **Alert me on this device**). The app checks every 20 seconds; there is no push server, so a closed
     app is not told.
+  - `017_payment_alert_email.sql` — emails the billing admins as soon as an owner sends a payment to
+    confirm, even when Kivu is closed: a trigger on `subscription_payments` calls the
+    `payment-alert` Edge Function through pg_net. Each payment is emailed once (`kivu_payment_alerts`);
+    an email problem never blocks a payment.
 - Migrations 004–010 were run on the live database on 2026-12-08, and 011–016 on 2026-12-09
   (a backup was taken first; backups stay on the owner's computer, not in Git).
 - `docs/ebm-integration.md` — what RRA EBM fiscal receipts need (certification first; not implemented).
 - `supabase/functions/staff-signup` — Edge Function that creates staff logins.
 - `supabase/functions/momo-pay` — Edge Function for plan payments with Mobile Money (see below).
+- `supabase/functions/payment-alert` — Edge Function that emails Platinum Tech about payments to confirm
+  (migration 017). It uses [Resend](https://resend.com) (free for up to 100 emails a day). Set it up once:
+  1. Open a Resend account and create an API key. Until you verify your own domain in Resend, emails
+     come from `onboarding@resend.dev` and only reach the email address the Resend account was opened with.
+  2. `npx supabase secrets set --project-ref frduolsneevyndnebxvy RESEND_API_KEY=<key>`
+     (optional: `ALERT_FROM="Kivu <alerts@your-domain>"` after verifying the domain, `ALERT_TO=a@x.rw,b@y.rw`
+     to choose who gets the emails instead of every billing admin).
+  3. `npx supabase functions deploy payment-alert --project-ref frduolsneevyndnebxvy --no-verify-jwt`
 
 ### Staff sign-up and email confirmation
 Owners sign up with email and keep Supabase's **"Confirm email"** on. Staff sign in with phone + 6-digit
