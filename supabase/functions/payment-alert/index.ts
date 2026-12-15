@@ -15,7 +15,7 @@
 //                   Resend. Default "Kivu <onboarding@resend.dev>": Resend then only delivers to the
 //                   email address the Resend account was opened with.
 //   ALERT_TO        optional; comma-separated addresses to email instead of the billing admins.
-//   APP_URL         optional; the app's address for the link. Default the GitHub Pages address.
+//   APP_URL         optional; the app's address for the link. Default https://kivusolutions.com/.
 //
 // Deploy:  npx supabase functions deploy payment-alert --project-ref frduolsneevyndnebxvy --no-verify-jwt
 
@@ -74,7 +74,7 @@ Deno.serve(async req => {
   const shopName = shop?.name || 'A shop';
   const plan = PLAN_LABELS[pay.plan as string] ?? pay.plan;
   const months = Number(pay.months);
-  const link = `${(Deno.env.get('APP_URL') || 'https://rogersmugabe.github.io/kivu-solutions/').replace(/#.*$/, '').replace(/\/?$/, '/')}#/admin`;
+  const link = `${(Deno.env.get('APP_URL') || 'https://kivusolutions.com/').replace(/#.*$/, '').replace(/\/?$/, '/')}#/admin`;
   const rows: [string, string][] = [
     ['Shop', `${shopName}${shop?.phone ? ` (${shop.phone})` : ''}`],
     ['Plan', `${plan}, ${months} month${months === 1 ? '' : 's'}`],

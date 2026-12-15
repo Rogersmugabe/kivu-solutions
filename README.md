@@ -63,7 +63,29 @@ npm run preview      # serve the production build
 1. GitHub → repository **Settings → Pages → Source: GitHub Actions** (one time).
 2. Push to `main`. `.github/workflows/deploy.yml` runs the tests, builds and publishes `dist/`.
 
-The app uses relative paths and hash routing, so it works under `https://<user>.github.io/<repo>/`.
+The app uses relative paths and hash routing, so it works under `https://<user>.github.io/<repo>/`
+and at the root of its own domain.
+
+### Custom domain: kivusolutions.com
+
+1. At the domain registrar, add these DNS records for `kivusolutions.com`:
+   - four `A` records for `@`: `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`
+   - (optional, IPv6) four `AAAA` records for `@`: `2606:50c0:8000::153`, `2606:50c0:8001::153`,
+     `2606:50c0:8002::153`, `2606:50c0:8003::153`
+   - one `CNAME` record for `www` pointing to `rogersmugabe.github.io`
+2. GitHub → **Settings → Pages → Custom domain**: `kivusolutions.com` → Save. When the DNS check
+   passes, tick **Enforce HTTPS**. (With the Actions workflow no `CNAME` file is needed in the repo.)
+3. Recommended: GitHub → your profile **Settings → Pages → Add a domain** to verify
+   `kivusolutions.com`, so no one else can point it at their own Pages site.
+4. Supabase → **Authentication → URL Configuration**: Site URL `https://kivusolutions.com/`, and add
+   `https://kivusolutions.com/**` and `https://www.kivusolutions.com/**` to Redirect URLs (password-reset
+   emails go back to the address the user is on).
+5. Supabase → **Edge Functions → Secrets**: set `APP_URL` to `https://kivusolutions.com/` (or redeploy
+   `payment-alert`, whose default is now that address).
+
+The old `github.io` address redirects to the new domain automatically once it is set. Phones that
+installed the app from the old address keep it, but it is best to reinstall from the new one: sign-ins
+and offline data are stored per address.
 
 ## Database (Supabase)
 
