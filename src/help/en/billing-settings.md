@@ -30,7 +30,7 @@ Your requests are listed on the same page with their status (*Sent*, *Planned*, 
 
 ### Pay or change plan
 
-**By paying Kivu from your phone, then sending the transaction ID:**
+**Pay Kivu from your phone, then send the transaction ID:**
 
 1. Press **Pay now** (or **Renew** on your current plan) under the plan you want, and choose 1, 3, 6 or 12 months.
 2. Pay the amount shown from your own phone: dial what Kivu shows (Kivu's MoMo Pay code, **\*182\*8\*1\*code#**, or, until Kivu has a code, a transfer to Kivu's MTN MoMo number, **\*182\*1\*1\*number\*amount#**; on a phone, **Dial now** opens it for you), check the name MTN shows and approve with your PIN. Kivu also shows an Airtel Money number and bank details when they are available (**Pay with**).
@@ -39,16 +39,9 @@ Your requests are listed on the same page with their status (*Sent*, *Planned*, 
 
 Each transaction ID can be used once.
 
-**With a prompt on your phone (when available):**
-
-1. Press **Pay now** (or **Renew** on your current plan) under the plan you want.
-2. Choose **Prompt on my phone**, then 1, 3, 6 or 12 months, and enter your MTN or Airtel number.
-3. Press **Pay**. A prompt appears on your phone — approve it with your Mobile Money PIN.
-4. Kivu switches your plan as soon as the payment is confirmed. You do not need to refresh: every phone and computer signed in to your shop, yours and your staff's, unlocks within seconds and shows *Kivu … is active*.
-
 Renewing the plan you already have adds the months after your current end date, so you never lose days. Choosing a different plan starts it today.
 
-If the prompt does not appear, check pending approvals in your Mobile Money menu. If a payment shows *Pending* later, press **Check status** on the Plans page. **Payment history** lists every payment and the dates it covers.
+**Payment history** lists every payment, its transaction ID and the dates it covers.
 
 **If no way to pay is shown yet:** press **Request this plan** (or the link under the plan), pay using the details Platinum Tech gives you, and Platinum Tech switches your plan once the payment is confirmed. Your open apps unlock by themselves when they do.
 

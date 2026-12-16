@@ -16,7 +16,7 @@ The owner sees every movement of stock and money; staff sign in with their own r
 | Stock | Products · **Stock movements** (one ledger of sales, voids, deliveries, adjustments and wastage) · Suppliers & purchases (supplier debts and payments) | Owner, manager · stock clerk for products & movements |
 | Money | Expenses · Cash shifts (float, blind count for cashiers, pay-outs, Z-reports) · Reports (profit, products, staff, payment methods, accountant export) | Owner, manager · cashiers run their own shift |
 | Team | Staff & roles (invites, enable / disable) · Approvals & activity (void / adjustment requests, exceptions, audit log) | Owner (invites), manager |
-| Account | Plan & billing (pay with Kivu's MoMo Pay code, Airtel Money or bank and send the transaction ID, confirmed by Platinum Tech — migration 016; or a prompt on the phone through Relworx or MTN direct — migration 003 and the `momo-pay` function) · Settings (business, tax, location, signed-in devices) · Platform admin (Platinum Tech only) | Owner · platform admins |
+| Account | Plan & billing (pay Kivu's MTN MoMo number or MoMo Pay code, Airtel Money or bank and send the transaction ID, confirmed by Platinum Tech — migration 016) · Settings (business, tax, location, signed-in devices) · Platform admin (Platinum Tech only) | Owner · platform admins |
 | Help | Help & user guide — role-aware guides with search and printing, written in Markdown in `src/help/en/` | Everyone |
 
 ### Roles
@@ -182,8 +182,13 @@ npx supabase functions deploy staff-signup --no-verify-jwt --project-ref frduols
 `--no-verify-jwt` is needed because the employee is not signed in yet; the invite is the credential.
 
 ### Plan payments with Mobile Money
-Owners pay on **Plan & billing**: Kivu sends a payment prompt to their phone and switches the plan when the
-payment is confirmed. The `momo-pay` Edge Function prices the plan on the server, asks the provider for the
+**Not used by the app since 2026-12-16** (Relworx refused every request with "API disabled for this
+account"). Owners now pay Kivu's own number or code and send the transaction ID (migration 016). The
+function and the notes below are kept in case an automatic provider is set up again; the Plans page would
+need its "prompt" option back.
+
+The `momo-pay` function sent a payment prompt to the owner's phone and switched the plan when the
+payment was confirmed. The `momo-pay` Edge Function prices the plan on the server, asks the provider for the
 payment and only extends the plan when the provider itself reports it successful (`kivu_confirm_momo_payment`,
 migration 003). Provider keys live only in Supabase secrets. Until a provider is set up, the Plans page shows
 only "Request this plan".
