@@ -21,6 +21,7 @@ Kivu will not let you sell more than you have in stock. Cards show how many are 
 | **Cash** | Enter **Cash received**; Kivu shows the **change**. The quick buttons fill the exact amount or the next round note. |
 | **MoMo** | MTN Mobile Money or Airtel Money. Type the **MoMo transaction ID** from the payment SMS. |
 | **Bank** | Card or bank transfer. Type the **bank / card reference** from the slip or transfer. |
+| **Credit** | The customer pays later. Type their **name** (and phone if you can); the total becomes a **customer debt**. See *Customer debts*. Needs the internet. |
 | **Split** | Part cash, part MoMo or bank. Enter each part, and the reference for each MoMo or bank part. **Charge** works only when the parts add up exactly to the total. Change is worked out on the cash part. |
 
 The reference is printed on the receipt and can be searched in **Sales**, so every MoMo or bank sale can be matched to the money that really arrived. Kivu does not check the reference with MTN, Airtel or the bank: compare it with your statement.

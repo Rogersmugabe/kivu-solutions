@@ -23,6 +23,7 @@ const Sales = lazy(() => import('@/pages/Sales'));
 const Products = lazy(() => import('@/pages/Products'));
 const Stock = lazy(() => import('@/pages/Stock'));
 const Suppliers = lazy(() => import('@/pages/Suppliers'));
+const Debts = lazy(() => import('@/pages/Debts'));
 const Expenses = lazy(() => import('@/pages/Expenses'));
 const Staff = lazy(() => import('@/pages/Staff'));
 const Shifts = lazy(() => import('@/pages/Shifts'));
@@ -36,7 +37,7 @@ const FeatureRequests = lazy(() => import('@/pages/FeatureRequests'));
 const Help = lazy(() => import('@/pages/Help'));
 
 const PAGES: Record<PageKey, React.ComponentType> = {
-  dashboard: Dashboard, sell: Sell, sales: Sales, products: Products, stock: Stock, suppliers: Suppliers,
+  dashboard: Dashboard, sell: Sell, sales: Sales, products: Products, stock: Stock, suppliers: Suppliers, debts: Debts,
   expenses: Expenses, staff: Staff, shifts: Shifts, approvals: Approvals, reports: Reports, tables: Tables,
   plans: Plans, requests: FeatureRequests, settings: Settings, help: Help, admin: Admin
 };

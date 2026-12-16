@@ -11,6 +11,8 @@ export interface Shop {
   id: string;
   name: string;
   owner_id?: string | null;
+  /** Most one customer may owe, in RWF; empty = no limit (migration 021). */
+  customer_credit_limit?: number | null;
   plan?: PlanKey | null;
   subscription_status?: string | null;
   trial_ends_at?: string | null;
@@ -153,3 +155,15 @@ export interface AppDevice { id: string; device_key: string; device_label?: stri
 export interface HospitalityTable { id: string; name: string; seats?: number | null; active?: boolean | null }
 export interface HospitalityTab { id: string; table_id?: string | null; label?: string | null; customer_name?: string | null; status: string; waiter_user_id?: string | null; waiter_name?: string | null; opened_at: string; closed_at?: string | null; total?: number | null; receipt_no?: string | null }
 export interface HospitalityItem { id: string; tab_id: string; product_id?: string | null; product_name: string; qty: number; unit_price: number; note?: string | null; complimentary?: boolean | null; sent_at?: string | null; seen_at?: string | null; seen_by_name?: string | null; ready_at?: string | null; ready_by_name?: string | null; served_at?: string | null; served_by_name?: string | null; created_at: string; created_by_name?: string | null }
+
+/** A customer debt: one credit sale (migration 021). amount_paid grows as the customer pays back. */
+export interface Credit {
+  id: string; shop_id?: string; customer_id?: string | null; customer: string; phone?: string | null;
+  amount: number; amount_paid?: number | null; paid: boolean; paid_at?: string | null; note?: string | null;
+  receipt_no?: string | null; created_by_name?: string | null; created_at: string;
+}
+export interface CreditPayment {
+  id: string; customer_id?: string | null; customer: string; amount: number; method: 'Cash' | 'Mobile Money' | 'Bank';
+  reference?: string | null; note?: string | null; shift_id?: string | null; created_by_name?: string | null; created_at: string;
+}
+export interface Customer { id: string; name: string; phone?: string | null; active?: boolean | null; created_at?: string }

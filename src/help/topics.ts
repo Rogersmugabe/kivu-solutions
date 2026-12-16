@@ -6,6 +6,7 @@ import selling from './en/selling.md?raw';
 import salesHistory from './en/sales-history.md?raw';
 import productsStock from './en/products-stock.md?raw';
 import money from './en/money.md?raw';
+import customerDebts from './en/customer-debts.md?raw';
 import team from './en/team.md?raw';
 import tables from './en/tables.md?raw';
 import billingSettings from './en/billing-settings.md?raw';
@@ -36,6 +37,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'sales', title: 'Sales history and voids', summary: 'Find receipts, reprint, export and void.', roles: ['owner', 'manager', 'cashier'], body: salesHistory },
   { id: 'stock', title: 'Products and stock', summary: 'Receive deliveries and correct stock.', roles: ['owner', 'manager', 'stock_clerk'], body: productsStock },
   { id: 'money', title: 'Shifts, expenses and suppliers', summary: 'Open and close the drawer, record spending and debts.', roles: ['owner', 'manager', 'cashier'], body: money },
+  { id: 'debts', title: 'Customer debts', summary: 'Sell on credit, see who owes, record repayments.', roles: ['owner', 'manager', 'cashier'], body: customerDebts },
   { id: 'team', title: 'Staff, approvals and reports', summary: 'Invite staff, approve requests and read your numbers.', roles: ['owner', 'manager'], body: team },
   { id: 'tables', title: 'Tables & orders', summary: 'Bills, kitchen queue, settling, recipes and wastage.', roles: ['owner', 'manager', 'cashier', 'waiter', 'kitchen'], hospitality: true, body: tables },
   { id: 'shop-bar', title: 'Shop & bar sections', summary: 'Shop and bar items, tills, staff and totals for each section.', roles: ['owner', 'manager', 'cashier'], shopBar: true, body: shopAndBar },

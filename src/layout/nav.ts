@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, ShoppingCart, ReceiptText, UtensilsCrossed, Package, ArrowLeftRight, Truck,
-  Wallet, Clock, BarChart3, Users, ShieldCheck, CreditCard, Settings, Building2, LifeBuoy, Lightbulb, type LucideIcon
+  Wallet, Clock, HandCoins, BarChart3, Users, ShieldCheck, CreditCard, Settings, Building2, LifeBuoy, Lightbulb, type LucideIcon
 } from 'lucide-react';
 import type { PageKey } from '@/lib/access';
 
@@ -27,6 +27,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Money',
     items: [
+      { key: 'debts', path: '/debts', label: 'Customer debts', icon: HandCoins, title: 'Customer debts' },
       { key: 'expenses', path: '/expenses', label: 'Expenses', icon: Wallet, title: 'Expenses' },
       { key: 'shifts', path: '/shifts', label: 'Cash shifts', icon: Clock, title: 'Cash shifts' },
       { key: 'reports', path: '/reports', label: 'Reports', icon: BarChart3, title: 'Reports' }

@@ -19,7 +19,7 @@ A shift ties the cash in a drawer to one person, from opening to closing.
 2. **Close shift**, enter the **cash counted**.
 3. A Z-report is available to print from the shift history.
 
-**Expected cash** = opening float + cash sales (including the cash part of split payments and cash paid for table bills) − voided cash − cash paid out − cash refunded to customers during the shift.
+**Expected cash** = opening float + cash sales (including the cash part of split payments and cash paid for table bills) + cash customers paid back on their debts − voided cash − cash paid out − cash refunded to customers during the shift.
 
 - **Cashiers do a blind count**: they do not see the expected amount, so the count is honest. If the count does not match, they must write a note to close.
 - **Owners and managers** see the expected amount and whether they are short or over, and must give a reason for any difference.

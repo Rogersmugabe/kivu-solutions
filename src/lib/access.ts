@@ -5,14 +5,15 @@ import type { BusinessType, PlanKey, Role, Section, Shop } from './types';
 /* ------------------------------------------------------------------ */
 
 export type PageKey =
-  | 'dashboard' | 'sell' | 'sales' | 'products' | 'stock' | 'suppliers' | 'expenses'
+  | 'dashboard' | 'sell' | 'sales' | 'products' | 'stock' | 'suppliers' | 'debts' | 'expenses'
   | 'staff' | 'shifts' | 'approvals' | 'reports' | 'tables' | 'plans' | 'requests' | 'settings' | 'help' | 'admin';
 
 /** Which pages each role may open. The database enforces the same rules with RLS. */
 export const ROLE_PAGES: Record<Role, PageKey[]> = {
-  owner: ['dashboard', 'sell', 'sales', 'tables', 'products', 'stock', 'suppliers', 'expenses', 'staff', 'shifts', 'approvals', 'reports', 'plans', 'requests', 'settings'],
-  manager: ['dashboard', 'sell', 'sales', 'tables', 'products', 'stock', 'suppliers', 'expenses', 'staff', 'shifts', 'approvals', 'reports'],
-  cashier: ['sell', 'sales', 'tables', 'shifts'],
+  // Customer debts (migration 021): every plan; owners, managers and cashiers sell on credit and take repayments.
+  owner: ['dashboard', 'sell', 'sales', 'tables', 'products', 'stock', 'suppliers', 'debts', 'expenses', 'staff', 'shifts', 'approvals', 'reports', 'plans', 'requests', 'settings'],
+  manager: ['dashboard', 'sell', 'sales', 'tables', 'products', 'stock', 'suppliers', 'debts', 'expenses', 'staff', 'shifts', 'approvals', 'reports'],
+  cashier: ['sell', 'sales', 'tables', 'debts', 'shifts'],
   stock_clerk: ['products', 'stock'],
   waiter: ['tables'],
   kitchen: ['tables']

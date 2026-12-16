@@ -3,7 +3,8 @@ import { Smartphone, Monitor } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
 import { useAction, useDevices } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
-import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Textarea } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, Field, Input, MoneyInput, PageHeader, Textarea } from '@/components/ui';
+import { money } from '@/lib/format';
 import { businessTypeLabel } from '@/lib/access';
 import { formatDateTime } from '@/lib/format';
 import { cleanMerchantCode, isValidMerchantCode, momoPayDial } from '@/lib/momo';
@@ -17,6 +18,7 @@ export default function Settings() {
   const [loc, setLoc] = useState({ province: '', district: '', sector: '', cell: '' });
   const [tax, setTax] = useState({ rate: 0, label: 'VAT', number: '' });
   const [momo, setMomo] = useState({ code: '', bar: '' });
+  const [creditLimit, setCreditLimit] = useState(0);
   const hybrid = shop.business_type === 'shop_bar';
   const myKey = (() => { try { return localStorage.getItem('duka_device_key'); } catch { return null; } })();
 
@@ -25,6 +27,7 @@ export default function Settings() {
     setLoc({ province: shop.province || '', district: shop.district || '', sector: shop.sector || '', cell: shop.cell || '' });
     setTax({ rate: Number(shop.tax_rate || 0), label: shop.tax_label || 'VAT', number: shop.tax_number || '' });
     setMomo({ code: shop.momo_merchant_code || '', bar: shop.bar_momo_merchant_code || '' });
+    setCreditLimit(Number(shop.customer_credit_limit) > 0 ? Number(shop.customer_credit_limit) : 0);
   }, [shop]);
 
   const saveBiz = useAction(async () => {
@@ -43,6 +46,17 @@ export default function Settings() {
     await rpc('update_shop_tax_settings', { p_tax_rate: tax.rate, p_tax_label: tax.label.trim() || 'VAT', p_tax_number: tax.number.trim() || null });
     await reloadShop();
   }, { success: 'Tax settings saved' });
+
+  // Maximum debt per customer (migration 021). Empty = no limit; the database enforces it on every credit sale.
+  const saveCreditLimit = useAction(async () => {
+    try {
+      await rpc('kivu_set_customer_credit_limit', { p_limit: creditLimit > 0 ? creditLimit : null });
+    } catch (e) {
+      if (isMissingFunction(e)) throw new Error('Customer debts need database update 021 (supabase/migrations/021_customer_debts.sql).');
+      throw e;
+    }
+    await reloadShop();
+  }, { success: 'Maximum debt saved' });
 
   const saveMomo = useAction(async () => {
     const code = cleanMerchantCode(momo.code), bar = cleanMerchantCode(momo.bar);
@@ -87,6 +101,14 @@ export default function Settings() {
               </div>
               <Field label="Tax number (TIN)"><Input value={tax.number} onChange={e => setTax(t => ({ ...t, number: e.target.value }))} /></Field>
               <div><Button variant="primary" type="submit" loading={saveTax.isPending}>Save tax</Button></div>
+            </form>
+          </Card>
+          <Card title="Customer debts" description="The most one customer may owe from credit sales. Kivu refuses a credit sale that would take a customer above it.">
+            <form className="grid gap-4" onSubmit={submit(saveCreditLimit)}>
+              <Field label="Maximum debt per customer (RWF)" hint={creditLimit > 0 ? `No customer can owe more than ${money(creditLimit)}.` : 'Empty: no limit.'}>
+                <MoneyInput value={creditLimit || ''} onChange={setCreditLimit} placeholder="No limit" />
+              </Field>
+              <div><Button variant="primary" type="submit" loading={saveCreditLimit.isPending}>Save maximum</Button></div>
             </form>
           </Card>
           <Card title="MoMo Pay on receipts" description="Your MTN MoMo Pay merchant code. Receipts and table bills print it so customers can dial and pay you.">

@@ -115,7 +115,8 @@ export function Receipt({ shop, rows, bills }: { shop: Shop; rows: Sale[]; bills
       {sections.length > 0 && <Pair left="Section" right={sections.map(x => (x === 'bar' ? 'Bar' : 'Shop')).join(' & ')} />}
       <Pair left="Date/Time" right={formatDateTime(first?.created_at)} />
       <Pair left="Served by" right={first?.employee_name || '—'} />
-      <Pair left="Paid by" right={isSplit ? 'Split' : first?.payment || 'Cash'} />
+      <Pair left="Paid by" right={isSplit ? 'Split' : first?.payment === 'Credit' ? 'On credit (not paid)' : first?.payment || 'Cash'} />
+      {first?.payment === 'Credit' && first.customer && <Pair left="Customer" right={first.customer} />}
       {split && <>
         {split.cash > 0 && <Pair left="  Cash" right={formatAmount(split.cash)} />}
         {split.momo > 0 && <Pair left="  Mobile Money" right={formatAmount(split.momo)} />}
@@ -149,7 +150,7 @@ export function PaymentRequest({ shop, tab, table, items, section }: { shop: Sho
   );
 }
 
-export interface ShiftTotals { cash: number; momo: number; bank: number; sales: number; expenses: number; refunds: number; expected: number; count: number }
+export interface ShiftTotals { debtCash?: number; cash: number; momo: number; bank: number; sales: number; expenses: number; refunds: number; expected: number; count: number }
 
 export function ZReport({ shop, shift, totals }: { shop: Shop; shift: Shift; totals: ShiftTotals }) {
   const diff = shift.actual_cash != null ? Number(shift.actual_cash) - totals.expected : null;
@@ -173,6 +174,7 @@ export function ZReport({ shop, shift, totals }: { shop: Shop; shift: Shift; tot
       <Line />
       <Row left="Opening float" right={money(shift.opening_cash)} />
       <Row left="+ Cash sales" right={money(totals.cash)} />
+      {(totals.debtCash ?? 0) > 0 && <Row left="+ Debts paid in cash" right={money(totals.debtCash ?? 0)} />}
       <Row left="- Paid out" right={`-${money(totals.expenses)}`} />
       {totals.refunds > 0 && <Row left="- Cash refunds" right={`-${money(totals.refunds)}`} />}
       <Row left="Expected cash" right={money(totals.expected)} bold />

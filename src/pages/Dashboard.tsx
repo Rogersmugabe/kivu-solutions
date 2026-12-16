@@ -1,9 +1,9 @@
 import { stockItems } from '@/lib/portions';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { TrendingUp, TrendingDown, ReceiptText, Wallet, Coins, AlertTriangle, ShieldCheck, Package } from 'lucide-react';
+import { TrendingUp, TrendingDown, ReceiptText, Wallet, Coins, AlertTriangle, ShieldCheck, Package, HandCoins } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
-import { useApprovals, useBillPayments, useExpenses, useProducts, useSaleReturns, useSales } from '@/data/hooks';
+import { useApprovals, useBillPayments, useCredits, useExpenses, useProducts, useSaleReturns, useSales } from '@/data/hooks';
 import { BarChart, ShareBars } from '@/components/charts';
 import { Badge, Card, EmptyState, PageHeader, Spinner, cx } from '@/components/ui';
 import { businessDay, daysAgo, formatTime, minuteOfDay, money } from '@/lib/format';
@@ -11,6 +11,7 @@ import { baseUnit, groupReceipts, paymentBreakdown, refundTotals, stockStatus } 
 import type { Sale } from '@/lib/types';
 import { isShopBar } from '@/lib/access';
 import { sectionTotals } from '@/lib/sections';
+import { customerDebts } from '@/lib/debts';
 
 /** Change against yesterday at the same time of day. Percentages only make sense when both
  *  days are positive; otherwise the plain difference is shown (e.g. profit going from negative). */
@@ -102,6 +103,10 @@ export default function Dashboard() {
   const lowStock = stockItems(products.data ?? []).filter(p => stockStatus(p) !== 'ok').sort((a, b) => Number(a.qty) - Number(b.qty));
   const stockValue = stockItems(products.data ?? []).reduce((a, p) => a + Math.max(0, Number(p.qty)) * Number(p.cost || 0), 0);
   const pending = (approvals.data ?? []).filter(a => a.status === 'pending');
+  // Customer debts (migration 021).
+  const credits = useCredits();
+  const debts = customerDebts(credits.data ?? []);
+  const owed = debts.reduce((a, d) => a + d.owed, 0);
   const firstName = (profile.full_name || '').split(' ')[0];
 
   if (sales.isLoading) return <Spinner />;
@@ -116,6 +121,12 @@ export default function Dashboard() {
       {pending.length > 0 && (
         <Link to="/approvals" className="mb-4 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100">
           <ShieldCheck className="size-4 shrink-0" /> <span className="flex-1"><b>{pending.length}</b> request{pending.length === 1 ? '' : 's'} waiting for your approval</span><span className="font-medium">Review →</span>
+        </Link>
+      )}
+
+      {owed > 0 && (
+        <Link to="/debts" className="mb-4 flex items-center gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-800 hover:bg-zinc-50">
+          <HandCoins className="size-4 shrink-0 text-red-600" /> <span className="flex-1"><b>{debts.length}</b> customer{debts.length === 1 ? '' : 's'} owe the shop <b className="tabular">{money(owed)}</b></span><span className="font-medium">See debts →</span>
         </Link>
       )}
 

@@ -8,7 +8,7 @@ import { useShop } from '@/auth/AuthProvider';
 import { useFeedback } from '@/components/feedback';
 import type { PaySettings } from '@/lib/payByCode';
 import type {
-  ApprovalRequest, AppDevice, AuditLog, Employee, Expense, HospitalityItem, HospitalityPayment, SalePayment, SubscriptionPayment, HospitalityTab, HospitalityTable,
+  ApprovalRequest, AppDevice, Credit, CreditPayment, Customer, AuditLog, Employee, Expense, HospitalityItem, HospitalityPayment, SalePayment, SubscriptionPayment, HospitalityTab, HospitalityTable,
   Product, Sale, SaleReturn, Shift, StaffInvite, StockAdjustment, StockBatch, StockPurchase, Supplier, SupplierPayment, SupplierPurchase
 } from '@/lib/types';
 
@@ -55,6 +55,26 @@ export const useStockBatches = (enabled = true) => {
 
 export const useStockAdjustments = (enabled = true) =>
   useShopQuery<StockAdjustment>('stock_adjustments', enabled, id => supabase.from('stock_adjustments').select('*').eq('shop_id', id).order('created_at', { ascending: false }).limit(500));
+
+/** Customer debts (migration 021): open ones plus the last 90 days of settled ones. */
+export const useCredits = (enabled = true) =>
+  useShopQuery<Credit>('credits', enabled, id => supabase.from('credits').select('*').eq('shop_id', id).or(`paid.eq.false,created_at.gte.${sinceDays(90)}`).order('created_at', { ascending: false }).limit(5000));
+
+export function useCreditPayments(days = 90, enabled = true) {
+  const { shop } = useShop();
+  return useQuery<CreditPayment[]>({
+    queryKey: ['credit_payments', shop.id, days],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('credit_payments').select('*').eq('shop_id', shop.id).gte('created_at', sinceDays(days)).order('created_at', { ascending: false }).limit(5000);
+      if (error) { if (isMissingTable(error)) return []; throw error; }
+      return (data ?? []) as CreditPayment[];
+    }
+  });
+}
+
+export const useCustomers = (enabled = true) =>
+  useShopQuery<Customer>('customers', enabled, id => supabase.from('customers').select('*').eq('shop_id', id).order('name'));
 
 export const useSuppliers = (enabled = true) =>
   useShopQuery<Supplier>('suppliers', enabled, id => supabase.from('suppliers').select('*').eq('shop_id', id).order('name'));

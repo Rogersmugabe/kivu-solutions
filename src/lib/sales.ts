@@ -1,7 +1,8 @@
 import type { Product, Sale, SaleReturn } from './types';
 
 /** Counter-sale payment methods. Split is recorded through record_sale_cart_v60 (migration 002). */
-export type PaymentMethod = 'Cash' | 'Mobile Money' | 'Bank' | 'Split';
+/** 'Credit': the customer pays later; the sale becomes a customer debt (migration 021). */
+export type PaymentMethod = 'Cash' | 'Mobile Money' | 'Bank' | 'Split' | 'Credit';
 export type PaymentPart = { method: 'Cash' | 'Mobile Money' | 'Bank'; amount: number; reference?: string };
 
 export interface CartLine { product_id: string; entered_qty: number; unit_mode: 'base' | 'bulk' }

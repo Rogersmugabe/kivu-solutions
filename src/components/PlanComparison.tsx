@@ -16,7 +16,7 @@ export const FEATURE_TEXT: Record<Feature, string> = {
   feature_requests: 'Ask Platinum Tech for new features'
 };
 
-export const CORE_FEATURES = ['Point of sale with receipts', 'Products and stock movements', 'Works offline'];
+export const CORE_FEATURES = ['Point of sale with receipts', 'Products and stock movements', 'Customer debts (sell on credit)', 'Works offline'];
 
 export const staffText = (p: Plan) => (p.staffLimit === undefined ? 'Unlimited staff accounts' : p.staffLimit === 1 ? '1 staff account' : `Up to ${p.staffLimit} staff accounts`);
 
@@ -24,6 +24,7 @@ type Cell = boolean | string;
 const ROWS: { label: string; cell: (p: Plan) => Cell }[] = [
   { label: 'Point of sale, receipts, works offline', cell: () => true },
   { label: 'Products and stock movements', cell: () => true },
+  { label: 'Customer debts (sell on credit)', cell: () => true },
   { label: 'Expenses', cell: p => p.features.includes('expenses') },
   { label: 'Cash shifts and Z-reports', cell: p => p.features.includes('shifts') },
   { label: 'Tables and kitchen queue (bars, restaurants)', cell: p => p.features.includes('tables') },

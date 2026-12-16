@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Minus, Plus, Trash2, PauseCircle, PlayCircle, ShoppingBag, Package, WifiOff, Printer, Banknote, Smartphone, Landmark, SplitSquareHorizontal } from 'lucide-react';
+import { Minus, Plus, Trash2, PauseCircle, PlayCircle, ShoppingBag, Package, WifiOff, Printer, Banknote, Smartphone, Landmark, SplitSquareHorizontal, HandCoins } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
-import { useDbIntegrity, useMyOpenShift, useProducts } from '@/data/hooks';
+import { useCredits, useCustomers, useDbIntegrity, useMyOpenShift, useProducts } from '@/data/hooks';
+import { creditRoom, customerDebts, debtKey, samePhone } from '@/lib/debts';
 import { useFeedback } from '@/components/feedback';
 import { Receipt, usePrint } from '@/components/print';
 import { BarcodeScannerButton } from '@/components/BarcodeScanner';
@@ -25,7 +26,9 @@ const PAY_OPTIONS: { value: PaymentMethod; label: string; icon: typeof Banknote 
   { value: 'Cash', label: 'Cash', icon: Banknote },
   { value: 'Mobile Money', label: 'MoMo', icon: Smartphone },
   { value: 'Bank', label: 'Bank', icon: Landmark },
-  { value: 'Split', label: 'Split', icon: SplitSquareHorizontal }
+  { value: 'Split', label: 'Split', icon: SplitSquareHorizontal },
+  // Customer pays later: the sale becomes a customer debt (migration 021).
+  { value: 'Credit', label: 'Credit', icon: HandCoins }
 ];
 
 export default function Sell() {
@@ -84,6 +87,23 @@ export default function Sell() {
   const [split, setSplit] = useState({ cash: 0, momo: 0, bank: 0 });
   // Mobile Money / bank transaction references, so non-cash sales can be matched to the statement.
   const [refs, setRefs] = useState({ momo: '', bank: '' });
+  // Credit sales: who will owe the money.
+  const [debtor, setDebtor] = useState({ name: '', phone: '' });
+  const onCredit = method === 'Credit';
+  const customers = useCustomers(onCredit);
+  const credits = useCredits(onCredit);
+  const knownCustomer = useMemo(() => {
+    const list = (customers.data ?? []).filter(c => c.active !== false);
+    if (debtor.phone.replace(/\D/g, '').length >= 9) { const byPhone = list.find(c => samePhone(c.phone, debtor.phone)); if (byPhone) return byPhone; }
+    const n = debtor.name.trim().toLowerCase();
+    return n ? list.find(c => c.name.trim().toLowerCase() === n) ?? null : null;
+  }, [customers.data, debtor]);
+  const debtorOwes = useMemo(() => {
+    if (!debtor.name.trim() && !knownCustomer) return 0;
+    const key = debtKey(knownCustomer?.id, knownCustomer?.name ?? debtor.name);
+    return customerDebts(credits.data ?? [], customers.data ?? []).find(d => d.key === key)?.owed ?? 0;
+  }, [credits.data, customers.data, knownCustomer, debtor.name]);
+  const room = creditRoom(shop.customer_credit_limit, debtorOwes);
   const [receiptBills, setReceiptBills] = useState<BillPayments | undefined>();
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<Sale[] | null>(null);
@@ -162,7 +182,7 @@ export default function Sell() {
   }
 
   function clearCart() {
-    setLines([]); setDiscount(0); setTendered(0); setSplit({ cash: 0, momo: 0, bank: 0 }); setRefs({ momo: '', bank: '' }); setMethod('Cash');
+    setLines([]); setDiscount(0); setTendered(0); setSplit({ cash: 0, momo: 0, bank: 0 }); setRefs({ momo: '', bank: '' }); setMethod('Cash'); setDebtor({ name: '', phone: '' });
   }
 
   function onSearchEnter() {
@@ -196,6 +216,11 @@ export default function Sell() {
   async function checkout() {
     if (!lines.length || busy) return;
     if (needsShift) { toast('warning', 'Open your cash shift first', 'Sales must count toward your drawer.'); return; }
+    if (onCredit) {
+      if (!navigator.onLine) { toast('warning', 'Credit sales need the internet', 'The customer\'s debt and the shop\'s limit are checked online.'); return; }
+      if (debtor.name.trim().length < 2) { toast('warning', 'Enter the customer\'s name', 'A credit sale must say who owes the money.'); return; }
+      if (room !== null && totals.total > room) { toast('warning', 'Over the maximum debt', `${knownCustomer?.name ?? debtor.name.trim()} already owes ${money(debtorOwes)}. The most one customer may owe is ${money(shop.customer_credit_limit)}.`); return; }
+    }
     if (method === 'Split' && splitSum !== totals.total) { toast('warning', 'The parts must add up to the total', `${money(splitSum)} entered, ${money(totals.total)} due.`); return; }
     if (cashDue > 0 && tendered > 0 && tendered < cashDue && !(await confirm({ title: 'Cash received is less than due', message: `Received ${money(tendered)}, due ${money(cashDue)}. Record the sale anyway?`, confirmLabel: 'Record sale' }))) return;
     for (const l of lines) {
@@ -210,7 +235,7 @@ export default function Sell() {
     // references through record_sale_cart_v61 (migration 004), which checks them against the server total.
     const parts: PaymentPart[] = method === 'Split'
       ? ([['Cash', split.cash], ['Mobile Money', split.momo], ['Bank', split.bank]] as const).filter(([, v]) => v > 0).map(([m, v]) => ({ method: m, amount: v, reference: refFor(m) }))
-      : method === 'Cash' ? [] : [{ method, amount: totals.total, reference: refFor(method) }];
+      : method === 'Cash' || method === 'Credit' ? [] : [{ method, amount: totals.total, reference: refFor(method) }];
     const payment = method === 'Split' ? 'Split' : method;
     const clientRef = newClientRef();
     setBusy(true);
@@ -222,7 +247,9 @@ export default function Sell() {
         toast('info', 'Saved on this device', 'No internet. The sale will sync automatically when you are back online.');
         return;
       }
-      const receiptNo = parts.length
+      const receiptNo = onCredit
+        ? await recordOnCredit(items, totals.discount, clientRef)
+        : parts.length
         ? await recordWithParts(items, parts, payment, totals.discount, clientRef)
         : await rpc<string>('record_sale_cart_v48', { p_items: items, p_payment: payment, p_discount: totals.discount, p_customer_id: null, p_customer_name: null, p_client_ref: clientRef }, { section });
       const saleRows = await rows<Sale>(supabase.from('sales').select('*').eq('shop_id', shop.id).eq('receipt_no', receiptNo).order('created_at'));
@@ -232,6 +259,7 @@ export default function Sell() {
       void qc.invalidateQueries({ queryKey: ['sale_payments'] });
       void qc.invalidateQueries({ queryKey: ['products'] });
       void qc.invalidateQueries({ queryKey: ['sales'] });
+      if (onCredit) { void qc.invalidateQueries({ queryKey: ['credits'] }); void qc.invalidateQueries({ queryKey: ['customers'] }); }
     } catch (err) {
       const e = err as Error & { code?: string };
       if (method === 'Split' && (e.code === 'PGRST202' || /could not find the function/i.test(e.message))) toast('error', 'Split payments need a database update', 'Run supabase/migrations/002_split_payments.sql in Supabase. Nothing was recorded.');
@@ -239,6 +267,19 @@ export default function Sell() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Records a credit sale: finds or adds the customer, then sells with payment 'Credit'. The
+   *  database writes the debt and refuses it over the shop's maximum (migration 021). */
+  async function recordOnCredit(items: unknown[], discount: number, clientRef: string): Promise<string> {
+    let customerId: string;
+    try {
+      customerId = await rpc<string>('kivu_save_customer', { p_name: debtor.name.trim(), p_phone: debtor.phone.trim() || null });
+    } catch (err) {
+      if (isMissingFunction(err)) throw new Error('Customer debts need a database update: run supabase/migrations/021_customer_debts.sql. Nothing was recorded.');
+      throw err;
+    }
+    return rpc<string>('record_sale_cart_v48', { p_items: items, p_payment: 'Credit', p_discount: discount, p_customer_id: customerId, p_customer_name: null, p_client_ref: clientRef }, { section });
   }
 
   /** Records a non-cash or split sale with its payment references. Until migration 004 is run the
@@ -363,7 +404,7 @@ export default function Sell() {
           )}
 
           <div className="space-y-4 border-t border-zinc-100 px-5 py-4">
-            <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Payment method">
+            <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Payment method">
               {PAY_OPTIONS.map(o => (
                 <button key={o.value} type="button" role="radio" aria-checked={method === o.value} onClick={() => { setMethod(o.value); if (o.value === 'Split' && !splitSum) setSplit({ cash: totals.total, momo: 0, bank: 0 }); }}
                   className={cx('flex flex-col items-center gap-1 rounded-lg border py-2 text-xs font-medium transition', method === o.value ? 'border-ink bg-ink text-white' : 'border-zinc-200 text-zinc-700 hover:border-zinc-300')}>
@@ -383,6 +424,15 @@ export default function Sell() {
                   </p>
                 </div>
               )}
+              {onCredit && <>
+                <Field label="Customer name"><Input value={debtor.name} onChange={e => { const v = e.target.value; const pick = (customers.data ?? []).find(c => c.active !== false && c.name === v); setDebtor(d => ({ name: v, phone: pick?.phone ?? d.phone })); }} list="kivu-customers" placeholder="Who will pay later" autoComplete="off" /></Field>
+                <Field label="Phone"><Input type="tel" inputMode="tel" value={debtor.phone} onChange={e => setDebtor(d => ({ ...d, phone: e.target.value }))} placeholder="Optional, e.g. 0788…" autoComplete="off" /></Field>
+                <datalist id="kivu-customers">{(customers.data ?? []).filter(c => c.active !== false).map(c => <option key={c.id} value={c.name}>{c.phone || ''}</option>)}</datalist>
+                <p className="col-span-2 text-xs text-zinc-600">
+                  {knownCustomer ? <><b>{knownCustomer.name}</b> {debtorOwes > 0 ? <>already owes <b className="tabular">{money(debtorOwes)}</b></> : 'owes nothing now'}. </> : debtor.name.trim() ? 'New customer. ' : ''}
+                  Nothing is paid now: the total becomes a debt{room !== null ? <>; they can take up to <b className="tabular">{money(room)}</b> more on credit</> : ''}.
+                </p>
+              </>}
               {needsMomoRef && <Field label="MoMo transaction ID" className="col-span-2"><Input value={refs.momo} onChange={e => setRefs(r => ({ ...r, momo: e.target.value }))} placeholder="From the payment SMS, e.g. 1234567890" inputMode="numeric" autoComplete="off" /></Field>}
               {needsBankRef && <Field label="Bank / card reference" className="col-span-2"><Input value={refs.bank} onChange={e => setRefs(r => ({ ...r, bank: e.target.value }))} placeholder="Transfer or slip reference" autoComplete="off" /></Field>}
               {canDiscount && <Field label="Discount"><MoneyInput value={discount || ''} onChange={setDiscount} placeholder="0" /></Field>}
@@ -408,7 +458,7 @@ export default function Sell() {
             <div className="flex gap-2">
               {lines.length > 0 && <Button onClick={clearCart} aria-label="Clear cart" icon={<Trash2 />} />}
               <Button variant="money" size="lg" className="flex-1" disabled={!lines.length || needsShift} loading={busy} onClick={checkout}>
-                Charge {money(totals.total)}
+                {onCredit ? `Sell on credit · ${money(totals.total)}` : `Charge ${money(totals.total)}`}
               </Button>
             </div>
           </div>

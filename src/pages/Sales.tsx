@@ -48,7 +48,7 @@ export default function Sales() {
 
   const voidLine = useAction(
     async ({ sale, reason }: { sale: Sale; reason: string }) => rpc<string>('request_or_void_sale', { p_sale_id: sale.id, p_reason: reason }),
-    { invalidate: ['sales', 'products', 'approval_requests'], success: r => (r === 'voided' ? 'Sale line voided and stock restored' : 'Void request sent for approval') }
+    { invalidate: ['sales', 'products', 'approval_requests', 'credits'], success: r => (r === 'voided' ? 'Sale line voided and stock restored' : 'Void request sent for approval') }
   );
 
   const recordReturn = useAction(async ({ sale, f }: { sale: Sale; f: ReturnForm }) => {
@@ -222,7 +222,8 @@ export default function Sales() {
                   </div>
                   <span className="text-sm font-semibold tabular">{money(line.total)}</span>
                   {line.status === 'voided' ? <Badge tone="bad">Voided</Badge> : <>
-                    {canRefund && left > 0 && <Button size="sm" variant="ghost" icon={<Undo2 />} onClick={() => startReturn(line)}>Return</Button>}
+                    {/* Credit sales are voided, not refunded: the debt goes down (migration 021). */}
+                    {canRefund && left > 0 && line.payment !== 'Credit' && <Button size="sm" variant="ghost" icon={<Undo2 />} onClick={() => startReturn(line)}>Return</Button>}
                     {/* A line with returns is corrected with further returns; the database refuses a void then. */}
                     {canVoid && !lineReturns.length && (
                       <Button size="sm" variant="subtle-danger" icon={<Ban />} loading={voidLine.isPending && voidLine.variables?.sale.id === line.id} onClick={() => requestVoid(line)}>

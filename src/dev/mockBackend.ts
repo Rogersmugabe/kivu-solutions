@@ -78,6 +78,20 @@ const db: Record<string, Record<string, unknown>[]> = {
     { id: 'hi1', shop_id: shopId, tab_id: 'tab1', product_name: 'Brochette', qty: 2, unit_price: 1500, sent_at: iso(now - H), created_at: iso(now - H) },
     { id: 'hi2', shop_id: shopId, tab_id: 'tab1', product_name: 'Primus 72cl', qty: 3, unit_price: 1000, created_at: iso(now - H) }
   ],
+  // Customer debts (migration 021): Jeanne owes from two credit sales and paid part back; Eric is paid up.
+  customers: [
+    { id: 'cu1', shop_id: shopId, name: 'Jeanne Mukamana', phone: '0788111222', active: true, created_at: iso(now - 9 * D) },
+    { id: 'cu2', shop_id: shopId, name: 'Eric Habimana', phone: '0722333444', active: true, created_at: iso(now - 20 * D) }
+  ],
+  credits: [
+    { id: 'cr1', shop_id: shopId, customer_id: 'cu1', customer: 'Jeanne Mukamana', amount: 12000, amount_paid: 5000, paid: false, receipt_no: 'KV-0901', note: 'Kivu sale KV-0901 (3 item(s))', created_by_name: 'Eric Cashier', created_at: iso(now - 8 * D) },
+    { id: 'cr2', shop_id: shopId, customer_id: 'cu1', customer: 'Jeanne Mukamana', amount: 4500, amount_paid: 0, paid: false, receipt_no: 'KV-0950', note: 'Kivu sale KV-0950 (1 item(s))', created_by_name: 'Aline Uwase', created_at: iso(now - 2 * D) },
+    { id: 'cr3', shop_id: shopId, customer_id: 'cu2', customer: 'Eric Habimana', amount: 7000, amount_paid: 7000, paid: true, paid_at: iso(now - 5 * D), receipt_no: 'KV-0870', created_by_name: 'Aline Uwase', created_at: iso(now - 15 * D) }
+  ],
+  credit_payments: [
+    { id: 'cp1', shop_id: shopId, customer_id: 'cu2', customer: 'Eric Habimana', amount: 7000, method: 'Mobile Money', reference: '9876543210', shift_id: null, created_by_name: 'Aline Uwase', created_at: iso(now - 5 * D) },
+    { id: 'cp2', shop_id: shopId, customer_id: 'cu1', customer: 'Jeanne Mukamana', amount: 5000, method: 'Cash', reference: null, shift_id: null, created_by_name: 'Eric Cashier', created_at: iso(now - 4 * D) }
+  ],
   recipe_components: [], hospitality_wastage: [], hospitality_payments: [], sale_payments: [], sale_returns: [],
   feature_requests: [{ id: 'fr1', shop_id: shopId, created_by_name: 'Aline Uwase', kind: 'change', title: 'Show the bar MoMo number on receipts', details: 'Customers ask which number to pay.', status: 'planned', platform_reply: 'Yes, this is planned for the next update.', replied_at: iso(now - D), created_at: iso(now - 3 * D) }],
   // Kivu's own payment details (migration 016). &paycode=off: none saved yet; &paycode=number: an MTN number, no code.
@@ -398,8 +412,64 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
     if (p && body.p_restock !== false) moveStock(p, qty);
     return id;
   },
+  // Customer debts (migration 021), same rules as the database.
+  kivu_save_customer: body => {
+    const name = String(body.p_name || '').trim();
+    const phone = String(body.p_phone || '').trim() || null;
+    if (name.length < 2) throw new Error("Enter the customer's name");
+    const digits = (v: unknown) => String(v || '').replace(/\D/g, '').slice(-9);
+    if (phone && digits(phone).length < 9) throw new Error('Enter a full phone number, or leave it empty');
+    const found = db.customers.find(c => c.active !== false && (phone ? digits(c.phone) === digits(phone) : String(c.name).toLowerCase() === name.toLowerCase()));
+    if (found) return found.id;
+    const id = `cu-${Date.now()}`;
+    db.customers.push({ id, shop_id: shopId, name, phone, active: true, created_at: new Date().toISOString() });
+    return id;
+  },
+  kivu_set_customer_credit_limit: body => {
+    if (role !== 'owner') throw new Error('Only the owner can set the maximum debt per customer');
+    Object.assign(db.shops[0], { customer_credit_limit: body.p_limit ?? null });
+    shopChanged();
+    return null;
+  },
+  kivu_record_credit_payment: body => {
+    const amount = Number(body.p_amount);
+    const mine = db.credits.filter(c => !c.paid && (body.p_customer_id ? c.customer_id === body.p_customer_id : !c.customer_id && String(c.customer).toLowerCase() === String(body.p_customer_name).toLowerCase()))
+      .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    const owed = mine.reduce((a, c) => a + Number(c.amount) - Number(c.amount_paid || 0), 0);
+    const name = String(mine[0]?.customer ?? body.p_customer_name);
+    if (!(amount > 0)) throw new Error('Enter the amount paid in whole Rwandan Francs');
+    if (body.p_method !== 'Cash' && String(body.p_reference || '').trim().length < 4) throw new Error('Enter the transaction reference');
+    const shift = db.shifts.find(s => s.status === 'open' && s.user_id === uid);
+    if (body.p_method === 'Cash' && !shift) throw new Error('Open your cash shift first: cash paid back goes into your drawer');
+    if (owed <= 0) throw new Error(`${name} owes nothing`);
+    if (amount > owed) throw new Error(`${name} owes only ${owed} RWF`);
+    let left = amount;
+    for (const c of mine) {
+      const take = Math.min(left, Number(c.amount) - Number(c.amount_paid || 0));
+      if (take <= 0) continue;
+      c.amount_paid = Number(c.amount_paid || 0) + take;
+      if (Number(c.amount_paid) >= Number(c.amount)) Object.assign(c, { paid: true, paid_at: new Date().toISOString() });
+      left -= take;
+      if (left <= 0) break;
+    }
+    const id = `cp-${Date.now()}`;
+    db.credit_payments.unshift({ id, shop_id: shopId, customer_id: body.p_customer_id ?? null, customer: name, amount, method: body.p_method, reference: body.p_reference ?? null, note: body.p_note ?? null, shift_id: shift?.id ?? null, created_by_name: 'Demo user', created_at: new Date().toISOString() });
+    return id;
+  },
   record_sale_cart_v48: body => {
     const no = `KV-${++receipt}`;
+    // Credit sales: the kivu_credit_before_insert trigger's checks (migration 021), before anything changes.
+    let debt: Record<string, unknown> | null = null;
+    if (body.p_payment === 'Credit') {
+      const cust = db.customers.find(c => c.id === body.p_customer_id);
+      const name = String(body.p_customer_name || cust?.name || '').trim();
+      if (!name) throw new Error('Choose the customer for a credit sale');
+      const total = (body.p_items as { line_total: number }[]).reduce((a, it) => a + Number(it.line_total), 0) - Number(body.p_discount || 0);
+      const owed = db.credits.filter(c => !c.paid && c.customer_id === body.p_customer_id).reduce((a, c) => a + Number(c.amount) - Number(c.amount_paid || 0), 0);
+      const limit = db.shops[0].customer_credit_limit as number | null | undefined;
+      if (limit != null && owed + total > limit) throw new Error(`${name} already owes ${owed} RWF. This shop allows at most ${limit} RWF per customer, so this credit sale of ${total} RWF is refused.`);
+      debt = { id: `cr-${no}`, shop_id: shopId, customer_id: body.p_customer_id ?? null, customer: name, amount: total, amount_paid: 0, paid: false, receipt_no: no, created_by_name: 'Demo user', created_at: new Date().toISOString() };
+    }
     const items = body.p_items as { product_id: string; entered_qty: number; line_total: number }[];
     // Same rule as the kivu_sale_section trigger (migration 011), checked before anything changes.
     const staff = String((db.employees.find(e => e.user_id === uid) as { section?: string } | undefined)?.section || 'both');
@@ -416,8 +486,9 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
     for (const it of items) {
       const p = db.products.find(x => x.id === it.product_id) as { name: string; qty: number; cost?: number; section?: string } | undefined;
       const batchCost = moveStock(p as MockProduct | undefined, -it.entered_qty);
-      db.sales.unshift({ id: `new-${no}-${it.product_id}`, shop_id: shopId, receipt_no: no, product_id: it.product_id, product_name: p?.name ?? 'Item', qty: it.entered_qty, entered_qty: it.entered_qty, total: it.line_total, cost: batchCost, payment: body.p_payment, section: sectionFor(p), status: 'completed', created_at: new Date().toISOString(), employee_name: 'Demo user', user_id: uid, shift_id: 'sh1' });
+      db.sales.unshift({ id: `new-${no}-${it.product_id}`, shop_id: shopId, receipt_no: no, product_id: it.product_id, product_name: p?.name ?? 'Item', qty: it.entered_qty, entered_qty: it.entered_qty, total: it.line_total, cost: batchCost, payment: body.p_payment, customer: debt ? debt.customer : null, section: sectionFor(p), status: 'completed', created_at: new Date().toISOString(), employee_name: 'Demo user', user_id: uid, shift_id: 'sh1' });
     }
+    if (debt) db.credits.unshift(debt);
     return no;
   },
   kivu_set_portion: body => {

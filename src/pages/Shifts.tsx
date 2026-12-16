@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Clock, Printer, LogIn, LogOut, HandCoins } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
-import { useAction, useExpenses, useHospitalityPayments, useSalePayments, useSaleReturns, useSales, useShifts, writeAudit } from '@/data/hooks';
+import { useAction, useCreditPayments, useExpenses, useHospitalityPayments, useSalePayments, useSaleReturns, useSales, useShifts, writeAudit } from '@/data/hooks';
 import { isHospitality } from '@/lib/access';
 import { usePrint, ZReport } from '@/components/print';
 import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, PageHeader, Spinner, Stat } from '@/components/ui';
@@ -21,6 +21,7 @@ export default function Shifts() {
   const tablePayments = useHospitalityPayments(isHospitality(shop.business_type));
   const splitParts = useSalePayments(35);
   const returns = useSaleReturns(35);
+  const debtPayments = useCreditPayments(35);
   const [dialog, setDialog] = useState<'open' | 'close' | 'payout' | null>(null);
   const [opening, setOpening] = useState(0);
   const [counted, setCounted] = useState(0);
@@ -29,7 +30,7 @@ export default function Shifts() {
 
   const mine = (shifts.data ?? []).find(s => s.status === 'open' && s.user_id === session.user.id) ?? null;
   const seeExpected = can('see_money');
-  const totals = (s: Shift) => shiftTotals(s, sales.data ?? [], expenses.data ?? [], tablePayments.data ?? [], splitParts.data ?? [], returns.data ?? []);
+  const totals = (s: Shift) => shiftTotals(s, sales.data ?? [], expenses.data ?? [], tablePayments.data ?? [], splitParts.data ?? [], returns.data ?? [], debtPayments.data ?? []);
   const current = mine ? totals(mine) : null;
   const history = (shifts.data ?? []).filter(s => seeExpected || s.user_id === session.user.id);
 
@@ -84,9 +85,9 @@ export default function Shifts() {
           <Notice tone="good" className="mb-4">Your shift is open since {formatDateTime(mine.opened_at)} with a float of <b>{money(mine.opening_cash)}</b>.</Notice>
           <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Sales this shift" value={money(current.sales)} hint={`${current.count} receipt${current.count === 1 ? '' : 's'}`} />
-            <Stat label="Cash" value={money(current.cash)} />
+            <Stat label="Cash" value={money(current.cash)} hint={current.debtCash ? `+ ${money(current.debtCash)} debts paid back` : undefined} />
             <Stat label="Mobile Money + Bank" value={money(current.momo + current.bank)} />
-            {seeExpected ? <Stat label="Expected in drawer" value={money(current.expected)} hint={current.expenses || current.refunds ? `after ${[current.expenses && `${money(current.expenses)} paid out`, current.refunds && `${money(current.refunds)} refunded`].filter(Boolean).join(' and ')}` : 'float + cash sales'} /> : <Stat label="Receipts" value={current.count} />}
+            {seeExpected ? <Stat label="Expected in drawer" value={money(current.expected)} hint={current.expenses || current.refunds ? `after ${[current.expenses && `${money(current.expenses)} paid out`, current.refunds && `${money(current.refunds)} refunded`].filter(Boolean).join(' and ')}` : current.debtCash ? 'float + cash sales + debts paid' : 'float + cash sales'} /> : <Stat label="Receipts" value={current.count} />}
           </div>
         </>
       ) : (
@@ -130,7 +131,7 @@ export default function Shifts() {
       <Dialog open={dialog === 'close'} onClose={() => setDialog(null)} title="Close your shift" description={seeExpected ? undefined : 'Count all the cash in your drawer and enter the total. Your count is checked against the system.'}
         footer={<><Button onClick={() => setDialog(null)}>Cancel</Button><Button variant="primary" type="submit" form="close-shift" loading={closeShift.isPending}>Close shift</Button></>}>
         <form id="close-shift" className="grid gap-4" onSubmit={(e: FormEvent) => { e.preventDefault(); closeShift.mutate(undefined as never, { onSuccess: s => { setDialog(null); if (s) printZ(s); } }); }}>
-          {seeExpected && current && <Notice>Expected in drawer: <b>{money(current.expected)}</b> (float {money(mine?.opening_cash)} + cash sales {money(current.cash)}{current.expenses ? ` − paid out ${money(current.expenses)}` : ''})</Notice>}
+          {seeExpected && current && <Notice>Expected in drawer: <b>{money(current.expected)}</b> (float {money(mine?.opening_cash)} + cash sales {money(current.cash)}{current.debtCash ? ` + debts paid back ${money(current.debtCash)}` : ''}{current.expenses ? ` − paid out ${money(current.expenses)}` : ''})</Notice>}
           <Field label="Cash counted"><MoneyInput value={counted || ''} onChange={setCounted} placeholder="0" autoFocus /></Field>
           {seeExpected && current && counted > 0 && counted !== current.expected && <Notice tone={counted < current.expected ? 'bad' : 'warn'}>{counted < current.expected ? 'Short' : 'Over'} by <b>{money(Math.abs(counted - current.expected))}</b></Notice>}
           <Field label={seeExpected ? 'Reason for any difference' : 'Note'} hint={seeExpected ? undefined : 'Explain anything unusual. If your count does not match the system, a note is required to close.'}><Input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Gave wrong change" /></Field>
