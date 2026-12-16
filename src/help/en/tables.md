@@ -1,6 +1,6 @@
 # Tables & orders (bars and restaurants)
 
-This page appears when the business type is **Bar** or **Restaurant** (**Settings → Business type**) on Kivu Business and higher.
+This page appears when the business type is **Bar** or **Restaurant** (chosen when you register; Kivu support can change it) on Kivu Business and higher.
 
 ## Floor
 

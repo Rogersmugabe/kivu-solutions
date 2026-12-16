@@ -1,6 +1,6 @@
 # Shop & bar: two sections in one business
 
-For a business that runs a retail shop and a bar together. Choose **Shop & bar (two sections)** as the business type in **Settings**. It works on every plan.
+For a business that runs a retail shop and a bar together. Choose **Shop & bar (two sections)** as the business type when you register. To switch an existing business to it, contact Kivu support. It works on every plan.
 
 ## Products
 

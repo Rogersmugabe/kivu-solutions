@@ -5,7 +5,7 @@ Kivu POS helps you sell, track every item of stock and control your cash. This g
 ## 1. Create your account
 
 1. Open Kivu POS and choose **Create account → Owner**.
-2. Enter your name, your business name, your email and a password (at least 8 characters).
+2. Enter your name, your business name, your **business type**, the business phone, province and district, your email and a password (at least 8 characters). Choose the business type carefully: after registration only Kivu support can change it.
 3. Open the confirmation email we send you and click the link, then sign in.
 
 New businesses start with a **7-day free trial of Kivu Control**, so you can try every feature.
@@ -14,7 +14,7 @@ New businesses start with a **7-day free trial of Kivu Control**, so you can try
 
 Go to **Settings**:
 
-- **Business** — name, phone number and **business type**. Choose *Bar*, *Restaurant* or *Bar & restaurant* to switch on **Tables & orders**.
+- **Business** — name and phone number. The **business type** (Shop, Bar, Restaurant, Bar & restaurant, or Shop & bar) is chosen when you register and is shown here; only Kivu support can change it.
 - **Receipt footer** — a short message printed at the bottom of every receipt, for example *Murakoze!*
 - **Tax** — if your prices include VAT, enter the rate (for example 18) and your TIN. Receipts then show the VAT included in the total.
 - **Location** — province, district, sector and cell.

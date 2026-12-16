@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { rpc, rows, supabase, friendlyError } from '@/lib/supabase';
+import { isMissingFunction, rpc, rows, supabase, friendlyError } from '@/lib/supabase';
 import { useQueryClient } from '@tanstack/react-query';
 import { enabledFeatures, planFor, roleCan, subscriptionAllowsAccess, subscriptionStatus, visiblePages, type Action, type Feature, type PageKey } from '@/lib/access';
 import { watchShop } from '@/lib/liveShop';
@@ -50,7 +50,16 @@ async function loadOrCreateProfile(session: Session): Promise<Profile> {
   const meta = (session.user.user_metadata || {}) as Record<string, string>;
   const invite = (meta.staff_invite_code || '').trim().toUpperCase();
   if (invite) await rpc('claim_staff_invite', { p_code: invite, p_full_name: meta.full_name || '' });
-  else await rpc('create_owner_shop', { p_shop_name: meta.shop_name || '', p_full_name: meta.full_name || '' });
+  else {
+    const base = { p_shop_name: meta.shop_name || '', p_full_name: meta.full_name || '' };
+    try {
+      await rpc('create_owner_shop', { ...base, p_business_type: meta.business_type || 'retail', p_phone: meta.shop_phone || null, p_province: meta.province || null, p_district: meta.district || null });
+    } catch (e) {
+      // Database without migration 018: create the shop the old way (it starts as a retail shop).
+      if (!isMissingFunction(e)) throw e;
+      await rpc('create_owner_shop', base);
+    }
+  }
   const created = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
   if (created.error) throw created.error;
   return created.data as Profile;

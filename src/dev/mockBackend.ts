@@ -222,6 +222,33 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
     if (r) Object.assign(r, { status: body.p_status, platform_reply: body.p_reply, replied_at: body.p_reply ? new Date().toISOString() : r.replied_at });
     return null;
   },
+  // Migration 018: the owner saves name, phone and footer; the business type is locked after registration.
+  update_shop_settings_v486: body => {
+    if (role !== 'owner') throw new Error('Only the shop owner can change business settings');
+    if (!String(body.p_name || '').trim()) throw new Error('Business name is required');
+    const shop = db.shops[0];
+    if (body.p_business_type != null && body.p_business_type !== (shop.business_type || 'retail')) throw new Error('The business type is fixed after registration. Contact Kivu support to change it.');
+    Object.assign(shop, { name: String(body.p_name).trim(), phone: String(body.p_phone || '').trim() || null, receipt_footer: String(body.p_receipt_footer || '').trim() || null });
+    shopChanged();
+    return null;
+  },
+  duka_shop_support_view: body => {
+    if (!mockAdmin) throw new Error('You do not have access to this shop');
+    const shop = db.shops.find(s => s.id === body.p_shop_id);
+    if (!shop) throw new Error('Shop not found');
+    return { shop, sales_today: 0, transactions_today: 0, low_stock: 0, pending_approvals: 0, staff: db.employees.map(e => ({ name: e.name, role: e.role, active: e.active })), payments: db.subscription_payments, recent_audit: [] };
+  },
+  duka_set_business_type: body => {
+    if (!mockAdmin) throw new Error('No access to this shop');
+    const type = String(body.p_business_type || '');
+    if (!['retail', 'bar', 'restaurant', 'bar_restaurant', 'shop_bar'].includes(type)) throw new Error('Invalid business type');
+    if (!String(body.p_reason || '').trim()) throw new Error('Reason is required');
+    const shop = db.shops.find(s => s.id === body.p_shop_id);
+    if (!shop) throw new Error('Shop not found');
+    Object.assign(shop, { business_type: type, bar_momo_merchant_code: type === 'shop_bar' ? shop.bar_momo_merchant_code : null });
+    shopChanged();
+    return null;
+  },
   register_app_device: () => ({ revoked: false }),
   // Migration 015: digits only, 4–12; only a shop & bar business keeps a separate bar code.
   update_shop_momo_codes: body => {

@@ -3,21 +3,17 @@ import { Smartphone, Monitor } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
 import { useAction, useDevices } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
-import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Textarea } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Textarea } from '@/components/ui';
+import { businessTypeLabel } from '@/lib/access';
 import { formatDateTime } from '@/lib/format';
 import { cleanMerchantCode, isValidMerchantCode, momoPayDial } from '@/lib/momo';
 import { isMissingFunction, rpc } from '@/lib/supabase';
-import type { BusinessType } from '@/lib/types';
-
-const BUSINESS_TYPES: { value: BusinessType; label: string }[] = [
-  { value: 'retail', label: 'Shop / retail' }, { value: 'bar', label: 'Bar' }, { value: 'restaurant', label: 'Restaurant' }, { value: 'bar_restaurant', label: 'Bar & restaurant' }, { value: 'shop_bar', label: 'Shop & bar (two sections)' }
-];
 
 export default function Settings() {
   const { shop, reloadShop } = useShop();
   const { prompt } = useFeedback();
   const devices = useDevices();
-  const [biz, setBiz] = useState({ name: '', phone: '', footer: '', type: 'retail' as BusinessType });
+  const [biz, setBiz] = useState({ name: '', phone: '', footer: '' });
   const [loc, setLoc] = useState({ province: '', district: '', sector: '', cell: '' });
   const [tax, setTax] = useState({ rate: 0, label: 'VAT', number: '' });
   const [momo, setMomo] = useState({ code: '', bar: '' });
@@ -25,7 +21,7 @@ export default function Settings() {
   const myKey = (() => { try { return localStorage.getItem('duka_device_key'); } catch { return null; } })();
 
   useEffect(() => {
-    setBiz({ name: shop.name || '', phone: shop.phone || '', footer: shop.receipt_footer || '', type: (shop.business_type || 'retail') as BusinessType });
+    setBiz({ name: shop.name || '', phone: shop.phone || '', footer: shop.receipt_footer || '' });
     setLoc({ province: shop.province || '', district: shop.district || '', sector: shop.sector || '', cell: shop.cell || '' });
     setTax({ rate: Number(shop.tax_rate || 0), label: shop.tax_label || 'VAT', number: shop.tax_number || '' });
     setMomo({ code: shop.momo_merchant_code || '', bar: shop.bar_momo_merchant_code || '' });
@@ -33,7 +29,7 @@ export default function Settings() {
 
   const saveBiz = useAction(async () => {
     if (!biz.name.trim()) throw new Error('Enter the business name.');
-    await rpc('update_shop_settings_v486', { p_name: biz.name.trim(), p_phone: biz.phone.trim() || null, p_receipt_footer: biz.footer.trim() || null, p_business_type: biz.type });
+    await rpc('update_shop_settings_v486', { p_name: biz.name.trim(), p_phone: biz.phone.trim() || null, p_receipt_footer: biz.footer.trim() || null, p_business_type: shop.business_type || 'retail' });
     await reloadShop();
   }, { success: 'Business details saved' });
 
@@ -70,12 +66,12 @@ export default function Settings() {
     <>
       <PageHeader title="Settings" description="Business details printed on receipts, tax and signed-in devices." />
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Business" description="A bar or restaurant gets Tables & orders. Shop & bar adds two sections: each product, staff member and sale is Shop or Bar, with totals for each.">
+        <Card title="Business" description="Name and phone are printed on receipts. The business type was chosen when you registered.">
           <form className="grid gap-4" onSubmit={submit(saveBiz)}>
             <Field label="Business name"><Input value={biz.name} onChange={e => setBiz(b => ({ ...b, name: e.target.value }))} required /></Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Phone"><Input type="tel" value={biz.phone} onChange={e => setBiz(b => ({ ...b, phone: e.target.value }))} /></Field>
-              <Field label="Business type"><Select value={biz.type} onChange={e => setBiz(b => ({ ...b, type: e.target.value as BusinessType }))}>{BUSINESS_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</Select></Field>
+              <Field label="Business type" hint="Chosen at registration. To change it, contact Kivu support."><Input value={businessTypeLabel(shop.business_type)} readOnly disabled /></Field>
             </div>
             <Field label="Receipt footer" hint="Printed at the bottom of every receipt."><Textarea value={biz.footer} onChange={e => setBiz(b => ({ ...b, footer: e.target.value }))} placeholder="Thank you for shopping with us!" /></Field>
             <div><Button variant="primary" type="submit" loading={saveBiz.isPending}>Save business</Button></div>

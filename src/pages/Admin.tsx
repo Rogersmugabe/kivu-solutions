@@ -1,16 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Ban, CheckCircle2, CreditCard } from 'lucide-react';
+import { Building2, Ban, CheckCircle2, CreditCard, Store } from 'lucide-react';
 import { useAction } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
 import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, PageHeader, SearchInput, Select, Spinner, Stat, cx } from '@/components/ui';
-import { OFFERED_PLANS, planFor } from '@/lib/access';
+import { BUSINESS_TYPES, OFFERED_PLANS, businessTypeLabel, planFor } from '@/lib/access';
+import type { BusinessType } from '@/lib/types';
 import { addMonths, businessDay, formatDateTime, money } from '@/lib/format';
 import { rpc } from '@/lib/supabase';
 import { AdminFeatureRequests } from './AdminFeatureRequests';
 import { AdminManualPayments, AdminPaySettings } from './AdminPayments';
 
-interface AdminShop { id: string; name: string; province?: string; district?: string; plan?: string; subscription_status?: string; platform_suspended?: boolean; onboarding_status?: string }
+interface AdminShop { id: string; name: string; business_type?: BusinessType | null; province?: string; district?: string; plan?: string; subscription_status?: string; platform_suspended?: boolean; onboarding_status?: string }
 interface Overview { total_shops?: number; active_shops?: number; inactive_shops?: number; needs_assistance?: number; estimated_mrr?: number }
 interface SupportView { shop?: AdminShop & { app_version?: string }; sales_today?: number; transactions_today?: number; low_stock?: number; supplier_debt?: number; pending_approvals?: number; staff?: { name: string; role?: string; active?: boolean }[]; payments?: { amount: number; plan: string; payment_method?: string; created_at: string; status?: string }[]; recent_audit?: { action: string; user_name?: string; created_at: string }[] }
 
@@ -21,6 +22,7 @@ export default function Admin() {
   const [selected, setSelected] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
   const today = businessDay(new Date());
+  const [typeForm, setTypeForm] = useState<{ type: BusinessType; reason: string } | null>(null);
   const [pay, setPay] = useState({ amount: 0, plan: 'business', method: 'Mobile Money', reference: '', from: today, to: addMonths(today, 1), note: '' });
 
   const overview = useQuery({ queryKey: ['admin_overview'], queryFn: () => rpc<Overview>('duka_admin_overview_v41') });
@@ -30,6 +32,11 @@ export default function Admin() {
 
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['admin_shops'] }); void qc.invalidateQueries({ queryKey: ['admin_support'] }); void qc.invalidateQueries({ queryKey: ['admin_overview'] }); };
   const suspend = useAction(async ({ flag, reason }: { flag: boolean; reason: string }) => { await rpc('duka_set_shop_suspension', { p_shop_id: selected, p_suspended: flag, p_reason: reason }); refresh(); }, { success: 'Shop status updated' });
+  const changeType = useAction(async () => {
+    if (!typeForm?.reason.trim()) throw new Error('Give the reason for the change.');
+    await rpc('duka_set_business_type', { p_shop_id: selected, p_business_type: typeForm.type, p_reason: typeForm.reason.trim() });
+    refresh();
+  }, { success: 'Business type changed' });
   const confirmPayment = useAction(async () => {
     if (!(pay.amount > 0)) throw new Error('Enter the amount received.');
     await rpc('duka_confirm_subscription_payment', { p_shop_id: selected, p_amount: pay.amount, p_plan: pay.plan, p_payment_method: pay.method, p_reference: pay.reference || null, p_covered_from: pay.from, p_covered_to: pay.to, p_note: pay.note || null });
@@ -82,11 +89,12 @@ export default function Admin() {
 
       <AdminFeatureRequests shopNames={new Map((shops.data ?? []).map(s => [s.id, s.name]))} />
 
-      <Dialog open={!!selected} onClose={() => setSelected(null)} title={d?.shop?.name ?? 'Shop'} description={d?.shop ? [d.shop.district, planFor(d.shop.plan).label, d.shop.subscription_status, d.shop.app_version && `App ${d.shop.app_version}`].filter(Boolean).join(' · ') : undefined} size="lg"
+      <Dialog open={!!selected} onClose={() => setSelected(null)} title={d?.shop?.name ?? 'Shop'} description={d?.shop ? [d.shop.district, businessTypeLabel(d.shop.business_type), planFor(d.shop.plan).label, d.shop.subscription_status, d.shop.app_version && `App ${d.shop.app_version}`].filter(Boolean).join(' · ') : undefined} size="lg"
         footer={d?.shop && <>
           {d.shop.platform_suspended
             ? <Button icon={<CheckCircle2 />} onClick={async () => { const r = await prompt({ title: 'Reactivate shop', label: 'Reason', required: true }); if (r) suspend.mutate({ flag: false, reason: r }); }}>Reactivate</Button>
             : <Button variant="subtle-danger" icon={<Ban />} onClick={async () => { const r = await prompt({ title: 'Suspend shop', label: 'Reason', required: true, confirmLabel: 'Suspend' }); if (r) suspend.mutate({ flag: true, reason: r }); }}>Suspend</Button>}
+          <Button icon={<Store />} onClick={() => setTypeForm({ type: d.shop!.business_type || 'retail', reason: '' })}>Change business type</Button>
           <Button variant="primary" icon={<CreditCard />} onClick={openPay}>Confirm payment</Button>
         </>}>
         {support.isLoading ? <Spinner /> : support.error ? <Notice tone="bad">{(support.error as Error).message}</Notice> : d && (
@@ -98,6 +106,16 @@ export default function Admin() {
             <section><h3 className="mb-2 text-sm font-semibold">Subscription payments</h3>{(d.payments ?? []).length ? <ul className="space-y-1 text-sm">{d.payments!.map((p, i) => <li key={i} className="flex items-center justify-between gap-3"><span className={cx(p.status && p.status !== 'confirmed' && 'text-zinc-400 line-through')}>{money(p.amount)} · {planFor(p.plan).label} · {p.payment_method}</span><span className="flex shrink-0 items-center gap-2 text-zinc-500">{p.status && p.status !== 'confirmed' && <Badge tone={p.status === 'pending' ? 'warn' : 'bad'}>{p.status}</Badge>}{formatDateTime(p.created_at)}</span></li>)}</ul> : <p className="text-sm text-zinc-500">None recorded.</p>}</section>
             <section><h3 className="mb-2 text-sm font-semibold">Recent activity</h3>{(d.recent_audit ?? []).length ? <ul className="space-y-1 text-sm">{d.recent_audit!.slice(0, 12).map((a, i) => <li key={i}>{a.user_name || 'System'} {a.action} <span className="text-zinc-500">· {formatDateTime(a.created_at)}</span></li>)}</ul> : <p className="text-sm text-zinc-500">No recent activity.</p>}</section>
           </div>
+        )}
+      </Dialog>
+
+      <Dialog open={!!typeForm} onClose={() => setTypeForm(null)} title="Change business type" description="Owners choose this when they register and cannot change it. The change and its reason go to the platform audit log."
+        footer={<><Button onClick={() => setTypeForm(null)}>Cancel</Button><Button variant="primary" type="submit" form="type-change" loading={changeType.isPending}>Change type</Button></>}>
+        {typeForm && (
+          <form id="type-change" className="grid gap-4" onSubmit={(e: FormEvent) => { e.preventDefault(); changeType.mutate(undefined as never, { onSuccess: () => setTypeForm(null) }); }}>
+            <Field label="Business type" hint={`Now: ${businessTypeLabel(d?.shop?.business_type)}`}><Select value={typeForm.type} onChange={e => setTypeForm(f => f && { ...f, type: e.target.value as BusinessType })}>{BUSINESS_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</Select></Field>
+            <Field label="Reason"><Input value={typeForm.reason} onChange={e => setTypeForm(f => f && { ...f, reason: e.target.value })} placeholder="e.g. Owner registered as a shop by mistake" required /></Field>
+          </form>
         )}
       </Dialog>
 

@@ -140,6 +140,12 @@ export function enabledFeatures(shop: Shop | null | undefined, flags: Record<str
 }
 
 export const isHospitality = (type: BusinessType | null | undefined) => type === 'bar' || type === 'restaurant' || type === 'bar_restaurant' || type === 'shop_bar';
+/** Business types. Chosen at registration; after that only a platform admin can change it (migration 018). */
+export const BUSINESS_TYPES: { value: BusinessType; label: string }[] = [
+  { value: 'retail', label: 'Shop / retail' }, { value: 'bar', label: 'Bar' }, { value: 'restaurant', label: 'Restaurant' }, { value: 'bar_restaurant', label: 'Bar & restaurant' }, { value: 'shop_bar', label: 'Shop & bar (two sections)' }
+];
+export const businessTypeLabel = (type: BusinessType | null | undefined) => BUSINESS_TYPES.find(t => t.value === (type || 'retail'))?.label ?? 'Shop / retail';
+
 /** A retail shop and a bar run as one business, with two sections (migration 011). */
 export const isShopBar = (type: BusinessType | null | undefined) => type === 'shop_bar';
 

@@ -2,7 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Store, UserRound, BarChart3, ShieldCheck, Boxes } from 'lucide-react';
 import { supabase, staffAuthEmail, friendlyError } from '@/lib/supabase';
 import { isValidRwPhone, normalizeRwPhone } from '@/lib/format';
-import { Button, Field, Input, Notice, Segmented, cx } from '@/components/ui';
+import { Button, Field, Input, Notice, Segmented, Select, cx } from '@/components/ui';
+import { BUSINESS_TYPES } from '@/lib/access';
+import type { BusinessType } from '@/lib/types';
 import { BrandMark } from '@/components/BrandMark';
 
 type Mode = 'signin' | 'signup';
@@ -61,6 +63,10 @@ export function AuthScreen({ blockedMessage }: { blockedMessage?: string }) {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [shopName, setShopName] = useState('');
+  const [bizType, setBizType] = useState<BusinessType | ''>('');
+  const [bizPhone, setBizPhone] = useState('');
+  const [province, setProvince] = useState('');
+  const [district, setDistrict] = useState('');
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
   const [inviteCode, setInviteCode] = useState('');
@@ -105,8 +111,14 @@ export function AuthScreen({ blockedMessage }: { blockedMessage?: string }) {
         if (err) throw new Error(/invalid login/i.test(err.message) ? 'Email or password is incorrect.' : err.message);
       } else {
         if (!fullName.trim() || !shopName.trim()) throw new Error('Enter your name and your business name.');
+        if (!bizType) throw new Error('Choose your business type. It cannot be changed later without Kivu support.');
+        const p = normalizeRwPhone(bizPhone);
+        if (!isValidRwPhone(p)) throw new Error('Enter the business phone number, for example 0788 123 456.');
+        if (!province.trim() || !district.trim()) throw new Error('Enter the province and district of your business.');
         if (password.length < 8) throw new Error('Use at least 8 characters for your password.');
-        const { data, error: err } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { full_name: fullName.trim(), shop_name: shopName.trim() } } });
+        const { data, error: err } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: {
+          full_name: fullName.trim(), shop_name: shopName.trim(), business_type: bizType, shop_phone: p, province: province.trim(), district: district.trim()
+        } } });
         if (err) throw err;
         if (!data.session) setInfo('Account created. Check your email to confirm it, then sign in.');
       }
@@ -168,6 +180,17 @@ export function AuthScreen({ blockedMessage }: { blockedMessage?: string }) {
                   <>
                     <Field label="Your full name"><Input value={fullName} onChange={e => setFullName(e.target.value)} autoComplete="name" required /></Field>
                     <Field label="Business name"><Input value={shopName} onChange={e => setShopName(e.target.value)} placeholder="e.g. Kigali Mini Market" required /></Field>
+                    <Field label="Business type" hint="Choose carefully: only Kivu support can change it later.">
+                      <Select value={bizType} onChange={e => setBizType(e.target.value as BusinessType)} required>
+                        <option value="" disabled>Choose…</option>
+                        {BUSINESS_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                      </Select>
+                    </Field>
+                    <Field label="Business phone"><Input type="tel" value={bizPhone} onChange={e => setBizPhone(e.target.value)} autoComplete="tel" placeholder="0788 123 456" required /></Field>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="Province"><Input value={province} onChange={e => setProvince(e.target.value)} placeholder="e.g. Kigali" required /></Field>
+                      <Field label="District"><Input value={district} onChange={e => setDistrict(e.target.value)} placeholder="e.g. Gasabo" required /></Field>
+                    </div>
                   </>
                 )}
                 <Field label="Email"><Input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" placeholder="you@business.com" required /></Field>
