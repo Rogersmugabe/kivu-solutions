@@ -262,9 +262,9 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
   },
   // Same staff limits as supabase/migrations/008: active staff + unused invites.
   create_staff_invite: () => {
-    const limit = ({ business: 3, control: 10 } as Record<string, number | undefined>)[String(db.shops[0].plan)];
-    const used = db.employees.filter(e => e.active).length + (db.staff_invites ?? []).filter(i => !i.used_at).length;
-    if (limit !== undefined && used >= limit) throw new Error(`Kivu Business includes up to ${limit} staff accounts.`);
+    const limit = ({ business: 1, control: 5 } as Record<string, number | undefined>)[String(db.shops[0].plan)];
+    const used = db.employees.filter(e => e.active && String(e.role).toLowerCase() !== 'owner').length + (db.staff_invites ?? []).filter(i => !i.used_at).length;
+    if (limit !== undefined && used >= limit) throw new Error(db.shops[0].plan === 'business' ? 'Kivu Business includes 1 staff account. Move to Kivu Control for up to 5, or Kivu Pro for unlimited staff.' : 'Kivu Control includes up to 5 staff accounts. Move to Kivu Pro for unlimited staff.');
     return 'NEW123';
   },
   request_or_void_sale: body => {

@@ -10,6 +10,7 @@ export type PlanKey = 'basic' | 'one_time' | 'business' | 'control' | 'pro';
 export interface Shop {
   id: string;
   name: string;
+  owner_id?: string | null;
   plan?: PlanKey | null;
   subscription_status?: string | null;
   trial_ends_at?: string | null;

@@ -26,9 +26,9 @@ export default function Staff() {
   const [copied, setCopied] = useState(false);
 
   const pending = (invites.data ?? []).filter(i => !i.used_at && new Date(i.expires_at) > new Date());
-  // Staff accounts included in the plan: active staff + unused invites (the database counts the same, migration 008).
+  // Staff accounts included in the plan: active staff + unused invites; the owner never counts (the database counts the same, migration 020).
   const limit = planFor(shop.plan).staffLimit;
-  const used = (employees.data ?? []).filter(e => e.active).length + pending.length;
+  const used = (employees.data ?? []).filter(e => e.active && (e.role || '').toLowerCase() !== 'owner' && (!e.user_id || e.user_id !== shop.owner_id)).length + pending.length;
   const atLimit = limit !== undefined && used >= limit;
 
   const invite = useAction(async () => {
@@ -81,8 +81,8 @@ export default function Staff() {
 
       {can('invite_staff') && limit !== undefined && (
         <Notice tone={atLimit ? 'warn' : 'info'} className="mb-4">
-          {used} of {limit} staff accounts used on {planFor(shop.plan).label} (unused invites count too).
-          {atLimit && <> {shop.plan === 'business' ? 'Kivu Control allows up to 10 and Kivu Pro is unlimited.' : 'Kivu Pro has unlimited staff accounts.'} <a href="#/plans" className="font-semibold underline">See plans</a></>}
+          {used} of {limit} staff account{limit === 1 ? '' : 's'} used on {planFor(shop.plan).label} (unused invites count too; you don't).
+          {atLimit && <> {shop.plan === 'business' ? 'Kivu Control allows up to 5 and Kivu Pro is unlimited.' : 'Kivu Pro has unlimited staff accounts.'} To swap who is on, disable one staff member, then enable another. <a href="#/plans" className="font-semibold underline">See plans</a></>}
         </Notice>
       )}
 

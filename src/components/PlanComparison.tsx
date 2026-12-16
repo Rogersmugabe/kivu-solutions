@@ -18,7 +18,7 @@ export const FEATURE_TEXT: Record<Feature, string> = {
 
 export const CORE_FEATURES = ['Point of sale with receipts', 'Products and stock movements', 'Works offline'];
 
-export const staffText = (p: Plan) => (p.staffLimit === undefined ? 'Unlimited staff accounts' : `Up to ${p.staffLimit} staff accounts`);
+export const staffText = (p: Plan) => (p.staffLimit === undefined ? 'Unlimited staff accounts' : p.staffLimit === 1 ? '1 staff account' : `Up to ${p.staffLimit} staff accounts`);
 
 type Cell = boolean | string;
 const ROWS: { label: string; cell: (p: Plan) => Cell }[] = [
@@ -27,7 +27,7 @@ const ROWS: { label: string; cell: (p: Plan) => Cell }[] = [
   { label: 'Expenses', cell: p => p.features.includes('expenses') },
   { label: 'Cash shifts and Z-reports', cell: p => p.features.includes('shifts') },
   { label: 'Tables and kitchen queue (bars, restaurants)', cell: p => p.features.includes('tables') },
-  { label: 'Staff accounts', cell: p => (p.staffLimit === undefined ? 'Unlimited' : `Up to ${p.staffLimit}`) },
+  { label: 'Staff accounts', cell: p => (p.staffLimit === undefined ? 'Unlimited' : p.staffLimit === 1 ? '1' : `Up to ${p.staffLimit}`) },
   { label: 'Sales reports', cell: p => (p.features.includes('reports_plus') ? 'Full history' : `Last ${BASIC_HISTORY_DAYS} days`) },
   { label: 'Profit and cost reports, CSV export', cell: p => p.features.includes('reports_plus') },
   { label: 'Suppliers, purchases and supplier debts', cell: p => p.features.includes('suppliers') },

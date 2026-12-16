@@ -99,7 +99,7 @@ describe('role-based access', () => {
     for (const f of ['suppliers', 'returns', 'reports_plus', 'approvals'] as const) expect(control.has(f)).toBe(true);
   });
   it('limits staff accounts by plan', () => {
-    expect(['business', 'control', 'pro'].map(k => planFor(k).staffLimit)).toEqual([3, 10, undefined]);
+    expect(['business', 'control', 'pro'].map(k => planFor(k).staffLimit)).toEqual([1, 5, undefined]);
   });
   it('lets only Kivu Pro owners ask for features', () => {
     for (const plan of ['business', 'control'] as const) expect(enabledFeatures(shop({ plan })).has('feature_requests')).toBe(false);

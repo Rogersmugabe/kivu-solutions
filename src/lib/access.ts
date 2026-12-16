@@ -83,8 +83,9 @@ export const PLANS: Plan[] = [
   { key: 'basic', label: 'Kivu Lite', price: 2000, retired: true, tagline: 'Counter sales and stock for a single owner.', features: ['expenses'], staffLimit: 0 },
   { key: 'one_time', label: 'Kivu One-Time', price: 50000, oneTime: true, retired: true, tagline: 'Pay once: sales and stock, no staff accounts.', features: [], staffLimit: 0 },
   // Owner's packaging (December 2026); the database enforces the same in supabase/migrations/008.
-  { key: 'business', label: 'Kivu Business', price: 5000, tagline: 'Sell, track stock and run cash shifts, with up to 3 staff.', features: ['expenses', 'staff', 'shifts', 'tables'], staffLimit: 3 },
-  { key: 'control', label: 'Kivu Control', price: 10000, tagline: 'Stop theft and know your profit: approvals, suppliers, full reports.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables', 'approvals', 'audit', 'returns', 'reports_plus'], staffLimit: 10 },
+  // Staff limits 1 (Business) and 5 (Control) since 2026-12-16 (migration 020).
+  { key: 'business', label: 'Kivu Business', price: 5000, tagline: 'Sell, track stock and run cash shifts, with 1 staff account.', features: ['expenses', 'staff', 'shifts', 'tables'], staffLimit: 1 },
+  { key: 'control', label: 'Kivu Control', price: 10000, tagline: 'Stop theft and know your profit: approvals, suppliers, full reports.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables', 'approvals', 'audit', 'returns', 'reports_plus'], staffLimit: 5 },
   { key: 'pro', label: 'Kivu Pro', price: 20000, tagline: 'Unlimited staff, and ask us for the features you need.', features: ['expenses', 'suppliers', 'staff', 'shifts', 'tables', 'approvals', 'audit', 'returns', 'reports_plus', 'feature_requests'] }
 ];
 

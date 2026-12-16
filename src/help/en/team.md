@@ -2,7 +2,9 @@
 
 ## Staff & roles (Kivu Business and higher)
 
-Kivu Business includes up to 3 staff accounts, Kivu Control up to 10, and Kivu Pro unlimited. Unused invites count until they are used or expire.
+Kivu Business includes 1 staff account, Kivu Control up to 5, and Kivu Pro unlimited. You, the owner, never count. Unused invites count until they are used or expire.
+
+If your shop has more staff than its plan allows (for example after moving from Control to Business), Kivu cancels unused invites first, then switches off the most recently added staff. The staff added first stay on. Nobody is deleted: their sales stay, and you can swap who is on (disable one, then enable another) or upgrade to switch everyone back on.
 
 Every person signs in with their own account, so every sale, void and stock change shows who did it.
 

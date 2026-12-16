@@ -6,8 +6,8 @@ Prices are in Rwandan Francs.
 
 | Plan | Price | Includes |
 |---|---|---|
-| Kivu Business | 5,000 / month | Point of sale, products and stock, expenses, cash shifts, tables, **up to 3 staff accounts**, sales reports for the **last 30 days** |
-| Kivu Control | 10,000 / month | Everything in Business, plus **up to 10 staff accounts**, suppliers and supplier debts, approvals for voids, stock changes and free items, the full audit log, returns and refunds, **profit and cost reports, full history and CSV export** |
+| Kivu Business | 5,000 / month | Point of sale, products and stock, expenses, cash shifts, tables, **1 staff account**, sales reports for the **last 30 days** |
+| Kivu Control | 10,000 / month | Everything in Business, plus **up to 5 staff accounts**, suppliers and supplier debts, approvals for voids, stock changes and free items, the full audit log, returns and refunds, **profit and cost reports, full history and CSV export** |
 | Kivu Pro | 20,000 / month | Everything in Control, plus **unlimited staff accounts**, **Ask for features** and priority support |
 
 **Pay ahead and pay less.** 1 and 3 months cost the monthly price for each month. 6 months saves half a month, and 12 months costs 10 months:
