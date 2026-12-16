@@ -3,7 +3,7 @@ import {
   ArrowRight, Banknote, Barcode, Boxes, Check, ChefHat, ClipboardCheck, Clock, Menu, Package, Printer,
   ReceiptText, ShieldCheck, Smartphone, Store, Truck, UserRound, Users, WifiOff, X
 } from 'lucide-react';
-import { OFFERED_PLANS } from '@/lib/access';
+import { OFFERED_PLANS, planTotal } from '@/lib/access';
 import { PlanComparison, RECOMMENDED_PLAN, planHighlights } from '@/components/PlanComparison';
 import { formatAmount } from '@/lib/format';
 import { cx } from '@/components/ui';
@@ -304,6 +304,7 @@ function Pricing() {
                 <h3 className="font-semibold">{p.label}</h3>
                 <p className="mt-1 min-h-10 text-sm text-zinc-600">{p.tagline}</p>
                 <p className="mt-5"><span className="text-3xl font-semibold tracking-tight tabular">{formatAmount(p.price)}</span> <span className="text-sm text-zinc-500">RWF / month</span></p>
+                <p className="mt-1 text-xs text-zinc-500 tabular">{formatAmount(planTotal(p, 6))} RWF for 6 months · {formatAmount(planTotal(p, 12))} RWF for 12 months</p>
                 <p className="mt-6 text-xs font-medium text-zinc-500">{intro}</p>
                 <ul className="mt-2 flex-1 space-y-2.5 text-sm">
                   {items.map(t => <li key={t} className="flex items-start gap-2"><Check className="mt-0.5 size-4 shrink-0 text-money-600" />{t}</li>)}

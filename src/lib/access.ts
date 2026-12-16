@@ -90,6 +90,27 @@ export const PLANS: Plan[] = [
 
 export const planFor = (key: string | null | undefined): Plan => PLANS.find(p => p.key === key) ?? PLANS[0];
 
+/** Months a plan can be paid for at once. */
+export const PAY_MONTHS = [1, 3, 6, 12] as const;
+export type PayMonths = (typeof PAY_MONTHS)[number];
+
+/** Cheaper totals for paying 6 or 12 months ahead (owner, 2026-12-16). The database charges the
+ *  same amounts (kivu_plan_total, supabase/migrations/019); 1 and 3 months are the monthly price × months. */
+const LONG_TERM_TOTALS: Partial<Record<PlanKey, Partial<Record<PayMonths, number>>>> = {
+  business: { 6: 27500, 12: 50000 },
+  control: { 6: 55000, 12: 100000 },
+  pro: { 6: 110000, 12: 200000 }
+};
+
+/** What the owner pays for a plan and a number of months. */
+export function planTotal(plan: Plan, months: number): number {
+  if (plan.oneTime) return plan.price;
+  return LONG_TERM_TOTALS[plan.key]?.[months as PayMonths] ?? plan.price * months;
+}
+
+/** How much cheaper than paying month by month (0 for 1 and 3 months). */
+export const planSaving = (plan: Plan, months: number) => (plan.oneTime ? 0 : plan.price * months - planTotal(plan, months));
+
 /** The plans a shop can buy or renew: Kivu Business, Kivu Control and Kivu Pro. */
 export const OFFERED_PLANS: Plan[] = PLANS.filter(p => !p.retired);
 

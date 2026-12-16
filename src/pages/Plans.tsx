@@ -4,7 +4,7 @@ import { useShop } from '@/auth/AuthProvider';
 import { useAction, usePaySettings, useSubscriptionPayments } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
 import { Badge, Button, Card, Dialog, Field, Input, Notice, PageHeader, Segmented, Spinner, cx } from '@/components/ui';
-import { OFFERED_PLANS, planFor, subscriptionStatus, type Plan } from '@/lib/access';
+import { OFFERED_PLANS, PAY_MONTHS, planFor, planSaving, planTotal, subscriptionStatus, type Plan } from '@/lib/access';
 import { PlanComparison, RECOMMENDED_PLAN, planHighlights } from '@/components/PlanComparison';
 import { formatAmount, formatDate, formatDateTime, money } from '@/lib/format';
 import { isMissingFunction, rpc } from '@/lib/supabase';
@@ -14,7 +14,7 @@ import { copyText } from '@/lib/clipboard';
 
 const STATUS_TONE = { active: 'good', trial: 'info', grace: 'warn', expired: 'bad', suspended: 'bad', cancelled: 'bad' } as const;
 const PAY_TONE = { pending: 'warn', confirmed: 'good', failed: 'bad', rejected: 'bad', refunded: 'neutral' } as const;
-const MONTH_OPTIONS = ['1', '3', '6', '12'] as const;
+const MONTH_OPTIONS = PAY_MONTHS.map(String) as ['1', '3', '6', '12'];
 
 type PayStep = { kind: 'form' } | { kind: 'submitted'; ref: string; amount: number };
 
@@ -46,7 +46,8 @@ export default function Plans() {
   const request = useAction(async (key: string) => rpc('request_plan_change', { p_plan: key }),
     { success: 'Request sent. Platinum Tech will confirm your payment and switch your plan.' });
 
-  const total = plan ? plan.price * (plan.oneTime ? 1 : Number(months)) : 0;
+  const total = plan ? planTotal(plan, Number(months)) : 0;
+  const saving = plan ? planSaving(plan, Number(months)) : 0;
 
   function openPay(p: Plan) {
     setPlan(p); setMonths('1'); setStep({ kind: 'form' }); setStartError(null);
@@ -129,6 +130,7 @@ export default function Plans() {
                 <span className="whitespace-nowrap text-2xl font-semibold tracking-tight">{money(p.price)}</span>
                 <span className="text-sm text-zinc-500">{p.oneTime ? 'once' : '/ month'}</span>
               </p>
+              {!p.oneTime && <p className="mt-1 text-xs text-zinc-500 tabular">{money(planTotal(p, 6))} for 6 months · {money(planTotal(p, 12))} for 12 months</p>}
 
               <div className="mt-4">
                 {canPay || paySettings.isLoading ? (
@@ -203,6 +205,7 @@ export default function Plans() {
               <span className="text-zinc-600">{plan.label}{plan.oneTime ? ' · once' : ` · ${months} month${months === '1' ? '' : 's'}`}</span>
               <span className="text-base font-semibold tabular">{money(total)}</span>
             </div>
+            {saving > 0 && <p className="-mt-2 text-sm font-medium text-money-700">You save {money(saving)} compared with paying month by month.</p>}
             <PayByCodeFields settings={paySettings.data ?? {}} methods={methods} method={method} setMethod={setMethod} total={total}
               txnRef={txnRef} setTxnRef={setTxnRef} paidFrom={paidFrom} setPaidFrom={setPaidFrom} />
             {startError && <Notice tone="bad">{startError}</Notice>}

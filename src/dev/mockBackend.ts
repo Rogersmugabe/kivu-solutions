@@ -5,6 +5,7 @@
    &db=old for a database without migration 004). */
 import { SUPABASE_URL } from '@/config';
 import { averageCost, putBack, takeOldestFirst } from '@/lib/batches';
+import { planFor, planTotal } from '@/lib/access';
 
 const params = new URLSearchParams(location.search);
 const role = params.get('role') || 'owner';
@@ -174,7 +175,8 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
     if (db.subscription_payments.some(p => String(p.reference || '').toUpperCase() === ref && ['pending', 'confirmed'].includes(String(p.status)))) throw new Error('This transaction ID has already been sent. Each payment can be used once.');
     if (db.subscription_payments.some(p => p.provider === 'manual' && p.status === 'pending')) throw new Error('A payment is already waiting for confirmation. Wait for it to be confirmed or rejected.');
     const id = `pay-${Date.now()}`;
-    db.subscription_payments.unshift({ id, shop_id: shopId, plan: body.p_plan, months, amount: prices[String(body.p_plan)] * months, status: 'pending', payment_method: body.p_method, provider: 'manual', reference: ref, payer_phone: body.p_payer_phone, created_at: new Date().toISOString() });
+    // Migration 019: 6 and 12 months cost less.
+    db.subscription_payments.unshift({ id, shop_id: shopId, plan: body.p_plan, months, amount: planTotal(planFor(String(body.p_plan)), months), status: 'pending', payment_method: body.p_method, provider: 'manual', reference: ref, payer_phone: body.p_payer_phone, created_at: new Date().toISOString() });
     return id;
   },
   duka_pending_manual_payments: () => {

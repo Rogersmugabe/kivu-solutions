@@ -10,6 +10,14 @@ Prices are in Rwandan Francs.
 | Kivu Control | 10,000 / month | Everything in Business, plus **up to 10 staff accounts**, suppliers and supplier debts, approvals for voids, stock changes and free items, the full audit log, returns and refunds, **profit and cost reports, full history and CSV export** |
 | Kivu Pro | 20,000 / month | Everything in Control, plus **unlimited staff accounts**, **Ask for features** and priority support |
 
+**Pay ahead and pay less.** 1 and 3 months cost the monthly price for each month. 6 months saves half a month, and 12 months costs 10 months:
+
+| Plan | 1 month | 3 months | 6 months | 12 months |
+|---|---|---|---|---|
+| Kivu Business | 5,000 | 15,000 | 27,500 | 50,000 |
+| Kivu Control | 10,000 | 30,000 | 55,000 | 100,000 |
+| Kivu Pro | 20,000 | 60,000 | 110,000 | 200,000 |
+
 **Plan & billing** also has a *Compare plans* table with every difference side by side.
 
 Staff accounts count active staff and unused invites. Moving down a plan never deletes anything: suppliers, returns and older sales are kept and show again when you move back up.
@@ -32,7 +40,7 @@ Your requests are listed on the same page with their status (*Sent*, *Planned*, 
 
 **Pay Kivu from your phone, then send the transaction ID:**
 
-1. Press **Pay now** (or **Renew** on your current plan) under the plan you want, and choose 1, 3, 6 or 12 months.
+1. Press **Pay now** (or **Renew** on your current plan) under the plan you want, and choose 1, 3, 6 or 12 months. Kivu shows the total and, for 6 or 12 months, how much you save.
 2. Pay the amount shown from your own phone: dial what Kivu shows (Kivu's MoMo Pay code, **\*182\*8\*1\*code#**, or, until Kivu has a code, a transfer to Kivu's MTN MoMo number, **\*182\*1\*1\*number\*amount#**; on a phone, **Dial now** opens it for you), check the name MTN shows and approve with your PIN. Kivu also shows an Airtel Money number and bank details when they are available (**Pay with**).
 3. Type the **transaction ID** from the payment message (SMS) and press **Send for confirmation**.
 4. Platinum Tech checks the payment and confirms it. Your plan switches on by itself on every phone and computer of your shop, without a refresh. Until then the payment shows *Being checked*; if it cannot be confirmed it shows *Rejected* with the reason, and you can send the right ID again.
