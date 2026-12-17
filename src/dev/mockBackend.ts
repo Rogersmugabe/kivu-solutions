@@ -6,6 +6,8 @@
 import { SUPABASE_URL } from '@/config';
 import { averageCost, putBack, takeOldestFirst } from '@/lib/batches';
 import { planFor, planTotal } from '@/lib/access';
+import { shiftTotals } from '@/lib/shifts';
+import type { CreditPayment, Expense, HospitalityPayment, Sale, SalePayment, SaleReturn, Shift } from '@/lib/types';
 
 const params = new URLSearchParams(location.search);
 const role = params.get('role') || 'owner';
@@ -384,6 +386,20 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
     const ref = parts.filter(p => p.reference).map(p => `${p.method === 'Bank' ? 'Bank' : 'MoMo'} ${p.reference}`).join(' · ') || null;
     for (const s of db.sales) if (s.receipt_no === no) s.payment_ref = ref;
     return no;
+  },
+  // Same rules as migration 024: cash and Mobile Money counted, a reason when either is off.
+  close_shift_controlled: body => {
+    const sh = db.shifts.find(x => x.id === body.p_shift_id) as Shift | undefined;
+    if (!sh) throw new Error('Shift not found');
+    if (sh.status !== 'open') throw new Error('Shift is already closed');
+    const t = shiftTotals(sh, db.sales as unknown as Sale[], db.expenses as unknown as Expense[], db.hospitality_payments as unknown as HospitalityPayment[],
+      db.sale_payments as unknown as SalePayment[], db.sale_returns as unknown as SaleReturn[], db.credit_payments as unknown as CreditPayment[]);
+    const cash = Number(body.p_actual_cash), momo = body.p_actual_momo == null ? null : Number(body.p_actual_momo);
+    const diff = cash - t.expected, mdiff = momo == null ? null : momo - (t.expectedMomo ?? 0);
+    if ((diff !== 0 || (mdiff ?? 0) !== 0) && !String(body.p_variance_reason ?? '').trim()) throw new Error('A reason is required when the cash or Mobile Money counted does not match what was expected');
+    Object.assign(sh, { status: 'closed', closed_at: new Date().toISOString(), expected_cash: t.expected, actual_cash: cash, difference: diff,
+      expected_momo: t.expectedMomo ?? 0, actual_momo: momo, momo_difference: mdiff, variance_reason: String(body.p_variance_reason ?? '').trim() || null });
+    return null;
   },
   kivu_open_shift: body => {
     const id = `sh-${Date.now()}`;

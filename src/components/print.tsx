@@ -150,7 +150,7 @@ export function PaymentRequest({ shop, tab, table, items, section }: { shop: Sho
   );
 }
 
-export interface ShiftTotals { debtCash?: number; cash: number; momo: number; bank: number; sales: number; expenses: number; refunds: number; expected: number; count: number }
+export interface ShiftTotals { debtCash?: number; /** MoMo the shift should have received (migration 024). */ expectedMomo?: number; cash: number; momo: number; bank: number; sales: number; expenses: number; refunds: number; expected: number; count: number }
 
 export function ZReport({ shop, shift, totals }: { shop: Shop; shift: Shift; totals: ShiftTotals }) {
   const diff = shift.actual_cash != null ? Number(shift.actual_cash) - totals.expected : null;
@@ -180,6 +180,12 @@ export function ZReport({ shop, shift, totals }: { shop: Shop; shift: Shift; tot
       <Row left="Expected cash" right={money(totals.expected)} bold />
       <Row left="Counted cash" right={shift.actual_cash != null ? money(shift.actual_cash) : 'Not counted'} bold />
       <Row left="Difference" right={diff == null ? '—' : diff === 0 ? 'Balanced' : `${diff > 0 ? '+' : ''}${money(diff)}`} bold />
+      {(shift.actual_momo != null || !shift.closed_at) && <>
+        <Line />
+        <Row left="Expected MoMo" right={money(shift.expected_momo ?? totals.expectedMomo ?? 0)} bold />
+        <Row left="MoMo received" right={shift.actual_momo != null ? money(shift.actual_momo) : 'Not counted'} bold />
+        <Row left="MoMo difference" right={shift.actual_momo == null ? '—' : Number(shift.momo_difference ?? 0) === 0 ? 'Balanced' : `${Number(shift.momo_difference) > 0 ? '+' : ''}${money(Number(shift.momo_difference))}`} bold />
+      </>}
       {shift.variance_reason && <div>Reason: {shift.variance_reason}</div>}
       <Line />
       <div className="mt-6 flex justify-between gap-4 text-[10px]"><span className="flex-1 border-t border-black pt-1">Cashier</span><span className="flex-1 border-t border-black pt-1">Manager</span></div>

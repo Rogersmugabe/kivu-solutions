@@ -146,6 +146,10 @@ export interface Shift {
   expected_cash?: number | null;
   difference?: number | null;
   variance_reason?: string | null;
+  /** Mobile Money counted at close (migration 024). Empty for shifts closed before it. */
+  expected_momo?: number | null;
+  actual_momo?: number | null;
+  momo_difference?: number | null;
 }
 
 export interface AuditLog { id: string; user_name?: string | null; action: string; entity?: string | null; details?: Record<string, unknown> | null; created_at: string }

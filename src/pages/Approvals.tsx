@@ -16,7 +16,8 @@ function requestDetail(a: ApprovalRequest): string {
   const p = (a.payload ?? {}) as Record<string, unknown>;
   if (a.request_type === 'sale_void') return [p.product, p.receipt_no, p.amount != null ? money(p.amount) : null].filter(Boolean).join(' · ');
   if (a.request_type === 'stock_adjustment') return `${p.product ?? 'Product'} · ${Number(p.qty_delta) > 0 ? '+' : ''}${p.qty_delta} (was ${p.qty_before})`;
-  if (a.request_type === 'cash_variance_review') return `Expected ${money(p.expected_cash)} · counted ${money(p.actual_cash)} · difference ${money(p.difference)}`;
+  if (a.request_type === 'cash_variance_review') return `Cash: expected ${money(p.expected_cash)} · counted ${money(p.actual_cash)} · difference ${money(p.difference)}`
+    + (p.actual_momo != null ? ` · MoMo: expected ${money(p.expected_momo)} · received ${money(p.actual_momo)} · difference ${money(p.momo_difference)}` : '');
   if (a.request_type === 'hospitality_complimentary') return `${p.qty ?? ''} × ${p.product_name ?? p.product ?? 'item'}`;
   return '';
 }

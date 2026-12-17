@@ -25,6 +25,8 @@ export default function Shifts() {
   const [dialog, setDialog] = useState<'open' | 'close' | 'payout' | null>(null);
   const [opening, setOpening] = useState(0);
   const [counted, setCounted] = useState(0);
+  // MoMo received during the shift (migration 024): must be entered, 0 included, so empty is null.
+  const [momo, setMomo] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const [payout, setPayout] = useState({ amount: 0, description: '' });
 
@@ -51,10 +53,17 @@ export default function Shifts() {
 
   const closeShift = useAction(async () => {
     if (!mine || !current) return null;
+    if (momo == null) throw new Error('Enter the Mobile Money received during the shift (0 if none).');
     const diff = counted - current.expected;
+    const momoDiff = momo - (current.expectedMomo ?? 0);
     // Cashiers count blind, so the reason is only required when a manager can see the difference.
-    if (seeExpected && diff !== 0 && !reason.trim()) throw new Error('Explain the cash difference before closing.');
-    await rpc('close_shift_controlled', { p_shift_id: mine.id, p_actual_cash: counted, p_variance_reason: reason.trim() || null });
+    if (seeExpected && (diff !== 0 || momoDiff !== 0) && !reason.trim()) throw new Error('Explain the difference before closing.');
+    try {
+      await rpc('close_shift_controlled', { p_shift_id: mine.id, p_actual_cash: counted, p_variance_reason: reason.trim() || null, p_actual_momo: momo });
+    } catch (err) {
+      if (!isMissingFunction(err)) throw err;
+      throw new Error('Counting Mobile Money at close needs a database update (supabase/migrations/024_shift_momo_count.sql). Ask the Kivu team.');
+    }
     const { data } = await supabase.from('shifts').select('*').eq('id', mine.id).single();
     return (data as Shift) ?? null;
   }, { invalidate: ['shifts'], success: 'Shift closed' });
@@ -76,7 +85,7 @@ export default function Shifts() {
         actions={mine ? <>
           {can('record_expense') && <Button icon={<HandCoins />} onClick={() => { setPayout({ amount: 0, description: '' }); setDialog('payout'); }}>Pay out cash</Button>}
           <Button icon={<Printer />} onClick={() => printZ(mine)}>Print X-report</Button>
-          <Button variant="primary" icon={<LogOut />} onClick={() => { setCounted(0); setReason(''); setDialog('close'); }}>Close shift</Button>
+          <Button variant="primary" icon={<LogOut />} onClick={() => { setCounted(0); setMomo(null); setReason(''); setDialog('close'); }}>Close shift</Button>
         </> : <Button variant="primary" icon={<LogIn />} onClick={() => { setOpening(0); setDialog('open'); }}>Open shift</Button>}
       />
 
@@ -86,7 +95,7 @@ export default function Shifts() {
           <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Sales this shift" value={money(current.sales)} hint={`${current.count} receipt${current.count === 1 ? '' : 's'}`} />
             <Stat label="Cash" value={money(current.cash)} hint={current.debtCash ? `+ ${money(current.debtCash)} debts paid back` : undefined} />
-            <Stat label="Mobile Money + Bank" value={money(current.momo + current.bank)} />
+            <Stat label="Mobile Money" value={money(current.momo)} hint={current.bank ? `+ ${money(current.bank)} bank / card` : undefined} />
             {seeExpected ? <Stat label="Expected in drawer" value={money(current.expected)} hint={current.expenses || current.refunds ? `after ${[current.expenses && `${money(current.expenses)} paid out`, current.refunds && `${money(current.refunds)} refunded`].filter(Boolean).join(' and ')}` : current.debtCash ? 'float + cash sales + debts paid' : 'float + cash sales'} /> : <Stat label="Receipts" value={current.count} />}
           </div>
         </>
@@ -98,7 +107,7 @@ export default function Shifts() {
         {!history.length ? <EmptyState title="No shifts yet" /> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px]">
-              <thead><tr><th className="th">Opened</th><th className="th">Staff</th><th className="th text-right">Sales</th>{seeExpected && <th className="th text-right">Expected cash</th>}<th className="th text-right">Counted</th>{seeExpected && <th className="th text-right">Difference</th>}<th className="th" /></tr></thead>
+              <thead><tr><th className="th">Opened</th><th className="th">Staff</th><th className="th text-right">Sales</th>{seeExpected && <th className="th text-right">Expected</th>}<th className="th text-right">Counted</th>{seeExpected && <th className="th text-right">Difference</th>}<th className="th" /></tr></thead>
               <tbody>
                 {history.map(s => {
                   const t = totals(s);
@@ -108,9 +117,9 @@ export default function Shifts() {
                       <td className="td whitespace-nowrap text-zinc-600">{formatDateTime(s.opened_at)}{s.status === 'open' && <Badge tone="good" className="ml-2">Open</Badge>}</td>
                       <td className="td font-medium">{s.employee_name || '—'}</td>
                       <td className="td text-right tabular">{money(t.sales)}</td>
-                      {seeExpected && <td className="td text-right tabular">{money(s.expected_cash ?? t.expected)}</td>}
-                      <td className="td text-right tabular">{s.actual_cash != null ? money(s.actual_cash) : '—'}</td>
-                      {seeExpected && <td className="td text-right">{diff == null ? '—' : diff === 0 ? <Badge tone="good">Balanced</Badge> : <Badge tone={diff < 0 ? 'bad' : 'warn'}>{diff > 0 ? '+' : ''}{money(diff)}</Badge>}{s.variance_reason && <p className="mt-0.5 text-xs text-zinc-500">{s.variance_reason}</p>}</td>}
+                      {seeExpected && <td className="td text-right tabular">{money(s.expected_cash ?? t.expected)}{s.actual_momo != null && <p className="text-xs text-zinc-500">MoMo {money(s.expected_momo ?? 0)}</p>}</td>}
+                      <td className="td text-right tabular">{s.actual_cash != null ? money(s.actual_cash) : '—'}{s.actual_momo != null && <p className="text-xs text-zinc-500">MoMo {money(s.actual_momo)}</p>}</td>
+                      {seeExpected && <td className="td text-right">{diff == null ? '—' : <DiffBadge value={diff} />}{s.actual_momo != null && <p className="mt-1 text-xs text-zinc-500">MoMo <DiffBadge value={Number(s.momo_difference ?? 0)} /></p>}{s.variance_reason && <p className="mt-0.5 text-xs text-zinc-500">{s.variance_reason}</p>}</td>}
                       <td className="td text-right"><Button size="sm" variant="ghost" icon={<Printer />} onClick={() => printZ(s)}>Z-report</Button></td>
                     </tr>
                   );
@@ -128,12 +137,17 @@ export default function Shifts() {
         </form>
       </Dialog>
 
-      <Dialog open={dialog === 'close'} onClose={() => setDialog(null)} title="Close your shift" description={seeExpected ? undefined : 'Count all the cash in your drawer and enter the total. Your count is checked against the system.'}
+      <Dialog open={dialog === 'close'} onClose={() => setDialog(null)} title="Close your shift" description={seeExpected ? undefined : 'Count all the cash in your drawer, and check the Mobile Money received on the shop’s MoMo phone. Both are checked against the system.'}
         footer={<><Button onClick={() => setDialog(null)}>Cancel</Button><Button variant="primary" type="submit" form="close-shift" loading={closeShift.isPending}>Close shift</Button></>}>
         <form id="close-shift" className="grid gap-4" onSubmit={(e: FormEvent) => { e.preventDefault(); closeShift.mutate(undefined as never, { onSuccess: s => { setDialog(null); if (s) printZ(s); } }); }}>
           {seeExpected && current && <Notice>Expected in drawer: <b>{money(current.expected)}</b> (float {money(mine?.opening_cash)} + cash sales {money(current.cash)}{current.debtCash ? ` + debts paid back ${money(current.debtCash)}` : ''}{current.expenses ? ` − paid out ${money(current.expenses)}` : ''})</Notice>}
           <Field label="Cash counted"><MoneyInput value={counted || ''} onChange={setCounted} placeholder="0" autoFocus /></Field>
-          {seeExpected && current && counted > 0 && counted !== current.expected && <Notice tone={counted < current.expected ? 'bad' : 'warn'}>{counted < current.expected ? 'Short' : 'Over'} by <b>{money(Math.abs(counted - current.expected))}</b></Notice>}
+          {seeExpected && current && counted > 0 && counted !== current.expected && <Notice tone={counted < current.expected ? 'bad' : 'warn'}>Cash {counted < current.expected ? 'short' : 'over'} by <b>{money(Math.abs(counted - current.expected))}</b></Notice>}
+          {seeExpected && current && <Notice>Expected Mobile Money: <b>{money(current.expectedMomo ?? 0)}</b> (MoMo sales{current.expectedMomo !== current.momo ? ', debts paid back by MoMo, less MoMo refunds' : ''})</Notice>}
+          <Field label="Mobile Money received" hint="Money received on the shop’s MoMo number during this shift, from the MoMo phone or statement. Enter 0 if none.">
+            <MoneyInput value={momo ?? ''} onChange={v => setMomo(v)} placeholder="0" />
+          </Field>
+          {seeExpected && current && momo != null && momo !== (current.expectedMomo ?? 0) && <Notice tone={momo < (current.expectedMomo ?? 0) ? 'bad' : 'warn'}>Mobile Money {momo < (current.expectedMomo ?? 0) ? 'short' : 'over'} by <b>{money(Math.abs(momo - (current.expectedMomo ?? 0)))}</b></Notice>}
           <Field label={seeExpected ? 'Reason for any difference' : 'Note'} hint={seeExpected ? undefined : 'Explain anything unusual. If your count does not match the system, a note is required to close.'}><Input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Gave wrong change" /></Field>
         </form>
       </Dialog>
@@ -147,4 +161,8 @@ export default function Shifts() {
       </Dialog>
     </>
   );
+}
+
+function DiffBadge({ value }: { value: number }) {
+  return value === 0 ? <Badge tone="good">Balanced</Badge> : <Badge tone={value < 0 ? 'bad' : 'warn'}>{value > 0 ? '+' : ''}{money(value)}</Badge>;
 }

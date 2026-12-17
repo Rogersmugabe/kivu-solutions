@@ -16,13 +16,16 @@ A shift ties the cash in a drawer to one person, from opening to closing.
 ### Close a shift
 
 1. Count **all** the cash in the drawer.
-2. **Close shift**, enter the **cash counted**.
-3. A Z-report is available to print from the shift history.
+2. Check the **Mobile Money received** on the shop's MoMo phone or statement during the shift.
+3. **Close shift**, enter the **cash counted** and the **Mobile Money received** (0 if none).
+4. A Z-report is available to print from the shift history.
 
 **Expected cash** = opening float + cash sales (including the cash part of split payments and cash paid for table bills) + cash customers paid back on their debts − voided cash − cash paid out − cash refunded to customers during the shift.
 
-- **Cashiers do a blind count**: they do not see the expected amount, so the count is honest. If the count does not match, they must write a note to close.
-- **Owners and managers** see the expected amount and whether they are short or over, and must give a reason for any difference.
+**Expected Mobile Money** = Mobile Money sales (including the MoMo part of split payments and MoMo paid for table bills) + debts paid back by MoMo − voided MoMo sales − MoMo refunds during the shift. Bank and card payments are not counted at close: that money does not arrive during the shift.
+
+- **Cashiers do a blind count**: they do not see the expected amounts, so the count is honest. If the cash or the MoMo does not match, they must write a note to close.
+- **Owners and managers** see the expected amounts and whether they are short or over, and must give a reason for any difference.
 
 Differences appear in **Shift history** (*Balanced*, or the amount short / over with the reason) and under **Approvals → Exceptions** on Kivu Control.
 
