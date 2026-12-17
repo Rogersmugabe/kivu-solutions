@@ -14,7 +14,7 @@
 Some things are bought whole but sold in parts: a chicken sold whole, by the half or by the leg, or a bottle of spirits sold by the tot. Kivu keeps the stock on the **whole item** and sells the parts as **portions**.
 
 1. Keep the whole item as a normal product (for example *Whole chicken*, cost 4,000, stock 3).
-2. **Add product** for each part: *Chicken leg*, price 3,500. Under **Sold as a portion of**, choose *Whole chicken* and enter **One Whole chicken makes 4**.
+2. **Add product** for each part: *Chicken leg*, price 3,500. Open **Sold in pieces (optional)**, and under **Is this sold in pieces from another product?** choose *Whole chicken* and enter **4** for **How many pieces does one Whole chicken make?**.
 3. Done. The portion has its own price and barcode and appears at the till and on table bills.
 
 What happens:

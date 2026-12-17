@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
-import { Plus, Upload, Package, Pencil } from 'lucide-react';
+import { Plus, Upload, Package, Pencil, ChevronDown } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
 import { useAction, useProducts, useStockBatches, useSuppliers, writeAudit } from '@/data/hooks';
 import { BarcodeScannerButton } from '@/components/BarcodeScanner';
@@ -328,22 +328,35 @@ export default function Products() {
   );
 }
 
-/** "Sold as a portion": link this product to the whole item it is cut or poured from. */
+/** "Sold in pieces" (a portion): link this product to the whole item it is cut or poured from. */
 function PortionFields({ draft, set, choices, byId, locked }: {
   draft: Draft; set: <K extends keyof Draft>(k: K, v: Draft[K]) => void; choices: Product[]; byId: Map<string, Product>; locked: boolean;
 }) {
   const parent = draft.portion_of ? byId.get(draft.portion_of) : undefined;
-  if (locked) return <Notice className="sm:col-span-2">Other products are sold as portions of this one, so it holds the stock for them. Selling one of them takes its share off this product's stock.</Notice>;
+  // Closed unless this product is already sold in pieces: most products never need it.
+  const [open, setOpen] = useState(!!draft.portion_of);
+  if (locked) return <Notice className="sm:col-span-2">Other products are sold in pieces from this one, so it holds the stock for them. Selling one of them takes its share off this product's stock.</Notice>;
+  const shown = open || !!draft.portion_of;
   return (
-    <div className="grid gap-4 rounded-xl border border-zinc-200 p-4 sm:col-span-2 sm:grid-cols-2">
-      <Field label="Sold as a portion of" hint="For example a chicken leg from a whole chicken, or a tot from a bottle. Leave empty for a normal product.">
+    <div className="rounded-xl border border-zinc-200 sm:col-span-2">
+      <button type="button" aria-expanded={shown} aria-controls="portion-fields" onClick={() => setOpen(o => !o)}
+        disabled={!!draft.portion_of} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left disabled:cursor-default">
+        <span>
+          <span className="block text-sm font-medium">Sold in pieces <span className="font-normal text-zinc-500">(optional)</span></span>
+          <span className="block text-xs text-zinc-500">Only for a piece of another product, like a chicken piece or a tot from a bottle.</span>
+        </span>
+        {!draft.portion_of && <ChevronDown className={`size-4 shrink-0 text-zinc-500 transition-transform ${shown ? 'rotate-180' : ''}`} aria-hidden />}
+      </button>
+      {shown && (
+    <div id="portion-fields" className="grid gap-4 border-t border-zinc-100 p-4 sm:grid-cols-2">
+      <Field label="Is this sold in pieces from another product?" hint="Example: a chicken piece from a whole chicken (1 chicken = 4 pieces), or a tot from a bottle (1 bottle = 20 tots).">
         <Select value={draft.portion_of} onChange={e => set('portion_of', e.target.value)}>
-          <option value="">Not a portion (has its own stock)</option>
+          <option value="">No, it has its own stock</option>
           {choices.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </Select>
       </Field>
       {draft.portion_of && (
-        <Field label={`One ${parent?.name ?? 'whole item'} makes`} hint={`Selling one takes ${portionLabel({ portions_per_parent: draft.per_parent }, parent)} off its stock.`}>
+        <Field label={`How many pieces does one ${parent?.name ?? 'whole item'} make?`} hint={`Selling one takes ${portionLabel({ portions_per_parent: draft.per_parent }, parent)} off its stock.`}>
           <Input type="number" min={1} step="any" value={draft.per_parent} onChange={e => set('per_parent', Math.max(0, Number(e.target.value) || 0))} />
         </Field>
       )}
@@ -352,6 +365,8 @@ function PortionFields({ draft, set, choices, byId, locked }: {
           Stock stays on <b>{parent.name}</b> ({+Number(parent.qty).toFixed(2)} now = {Math.floor(Number(parent.qty) * (draft.per_parent || 0) + 1e-6)} of these).
           Deliveries and stock counts are recorded on {parent.name}.
         </p>
+      )}
+    </div>
       )}
     </div>
   );
