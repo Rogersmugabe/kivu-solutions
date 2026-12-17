@@ -6,7 +6,7 @@ import { useFeedback } from '@/components/feedback';
 import { Receipt, RefundSlip, usePrint } from '@/components/print';
 import { Badge, Button, Card, Dialog, EmptyState, Field, Input, Notice, PageHeader, SearchInput, Select, Spinner, Stat, Textarea } from '@/components/ui';
 import { formatDateTime, money, businessDay, daysAgo } from '@/lib/format';
-import { groupReceipts, paymentBreakdown, refundFor, refundTotals, returnableQty } from '@/lib/sales';
+import { groupReceipts, missingRef, paymentBreakdown, refundFor, refundTotals, returnableQty } from '@/lib/sales';
 import { downloadCsv } from '@/lib/csv';
 import { isMissingFunction, rows, rpc, supabase } from '@/lib/supabase';
 import type { Sale, SaleReturn } from '@/lib/types';
@@ -167,7 +167,9 @@ export default function Sales() {
                     <td className="td whitespace-nowrap text-zinc-600">{formatDateTime(r.createdAt)}</td>
                     <td className="td"><span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs">{r.rows[0].receipt_no || '—'}</span></td>
                     <td className="td max-w-[260px] truncate">{hybrid && [...new Set(r.rows.map(x => x.section).filter(Boolean))].map(x => <Badge key={x} tone={x === 'bar' ? 'info' : 'neutral'} className="mr-1.5">{SECTION_LABELS[x!]}</Badge>)}{r.rows[0].product_name}{r.rows.length > 1 && <span className="text-zinc-500"> + {r.rows.length - 1} more</span>}</td>
-                    <td className="td"><Badge tone={/split/i.test(r.rows[0].payment || '') ? 'info' : 'neutral'}>{/split/i.test(r.rows[0].payment || '') ? 'Split' : r.rows[0].payment || 'Cash'}</Badge></td>
+                    <td className="td"><Badge tone={/split/i.test(r.rows[0].payment || '') ? 'info' : 'neutral'}>{/split/i.test(r.rows[0].payment || '') ? 'Split' : r.rows[0].payment || 'Cash'}</Badge>
+                      {/* The reference is optional (migration 023): show which non-cash sales have none, to match the statement. */}
+                      {missingRef(r.rows[0]) && <span className="ml-1.5 whitespace-nowrap text-xs text-amber-700" title="No transaction ID was entered for this payment">No ID</span>}</td>
                     <td className="td text-zinc-600">{r.rows[0].employee_name || '—'}</td>
                     <td className="td text-right font-semibold tabular">{r.voided ? <Badge tone="bad">Voided</Badge> : money(r.total)}</td>
                     <td className="td text-right"><Button size="sm" variant="ghost" onClick={() => setOpenKey(r.key)}>View</Button></td>

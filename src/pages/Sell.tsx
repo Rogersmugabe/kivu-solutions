@@ -133,7 +133,8 @@ export default function Sell() {
   // The database refuses discounts from cashiers, so they are not offered one.
   const canDiscount = role !== 'cashier';
   const change = tendered > 0 ? tendered - cashDue : 0;
-  // References are asked for only when the database can store them (migration 004).
+  // References are asked for only when the database can store them (migration 004). They are
+  // optional (migration 023): kept on the sale and the receipt when entered.
   const storesRefs = useDbIntegrity();
   const needsMomoRef = storesRefs && (method === 'Mobile Money' || (method === 'Split' && split.momo > 0));
   const needsBankRef = storesRefs && (method === 'Bank' || (method === 'Split' && split.bank > 0));
@@ -228,8 +229,6 @@ export default function Sell() {
       if (p && unitsInCart(lines, p) > available(p)) { toast('warning', `Not enough ${p.name} in stock`); return; }
     }
     const items = lines.map(l => { const p = byId.get(l.product_id)!; return { ...l, unit_price: unitPrice(p, l.unit_mode), line_total: lineTotal(p, l) }; });
-    if (needsMomoRef && refs.momo.trim().length < 4) { toast('warning', 'Enter the Mobile Money transaction ID', 'It is on the customer’s payment SMS.'); return; }
-    if (needsBankRef && refs.bank.trim().length < 4) { toast('warning', 'Enter the bank or card reference'); return; }
     const refFor = (m: PaymentPart['method']) => (m === 'Mobile Money' ? refs.momo.trim() : m === 'Bank' ? refs.bank.trim() : undefined);
     // Cash goes through record_sale_cart_v48; Mobile Money, Bank and split sales carry their parts and
     // references through record_sale_cart_v61 (migration 004), which checks them against the server total.
@@ -433,8 +432,8 @@ export default function Sell() {
                   Nothing is paid now: the total becomes a debt{room !== null ? <>; they can take up to <b className="tabular">{money(room)}</b> more on credit</> : ''}.
                 </p>
               </>}
-              {needsMomoRef && <Field label="MoMo transaction ID" className="col-span-2"><Input value={refs.momo} onChange={e => setRefs(r => ({ ...r, momo: e.target.value }))} placeholder="From the payment SMS, e.g. 1234567890" inputMode="numeric" autoComplete="off" /></Field>}
-              {needsBankRef && <Field label="Bank / card reference" className="col-span-2"><Input value={refs.bank} onChange={e => setRefs(r => ({ ...r, bank: e.target.value }))} placeholder="Transfer or slip reference" autoComplete="off" /></Field>}
+              {needsMomoRef && <Field label="MoMo transaction ID (optional)" className="col-span-2"><Input value={refs.momo} onChange={e => setRefs(r => ({ ...r, momo: e.target.value }))} placeholder="From the payment SMS, e.g. 1234567890" inputMode="numeric" autoComplete="off" /></Field>}
+              {needsBankRef && <Field label="Bank / card reference (optional)" className="col-span-2"><Input value={refs.bank} onChange={e => setRefs(r => ({ ...r, bank: e.target.value }))} placeholder="Transfer or slip reference" autoComplete="off" /></Field>}
               {canDiscount && <Field label="Discount"><MoneyInput value={discount || ''} onChange={setDiscount} placeholder="0" /></Field>}
               {cashDue > 0 && <Field label="Cash received"><MoneyInput value={tendered || ''} onChange={setTendered} placeholder="0" /></Field>}
             </div>

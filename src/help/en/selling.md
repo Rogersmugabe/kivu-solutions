@@ -19,12 +19,12 @@ Kivu will not let you sell more than you have in stock. Cards show how many are 
 | Method | When |
 |---|---|
 | **Cash** | Enter **Cash received**; Kivu shows the **change**. The quick buttons fill the exact amount or the next round note. |
-| **MoMo** | MTN Mobile Money or Airtel Money. Type the **MoMo transaction ID** from the payment SMS. |
-| **Bank** | Card or bank transfer. Type the **bank / card reference** from the slip or transfer. |
+| **MoMo** | MTN Mobile Money or Airtel Money. You can type the **MoMo transaction ID** from the payment SMS (optional). |
+| **Bank** | Card or bank transfer. You can type the **bank / card reference** from the slip or transfer (optional). |
 | **Credit** | The customer pays later. Type their **name** (and phone if you can); the total becomes a **customer debt**. See *Customer debts*. Needs the internet. |
-| **Split** | Part cash, part MoMo or bank. Enter each part, and the reference for each MoMo or bank part. **Charge** works only when the parts add up exactly to the total. Change is worked out on the cash part. |
+| **Split** | Part cash, part MoMo or bank. Enter each part, and, if you have it, the reference for each MoMo or bank part. **Charge** works only when the parts add up exactly to the total. Change is worked out on the cash part. |
 
-The reference is printed on the receipt and can be searched in **Sales**, so every MoMo or bank sale can be matched to the money that really arrived. Kivu does not check the reference with MTN, Airtel or the bank: compare it with your statement.
+The reference is optional, so a sale is never held up waiting for an SMS. When you enter it, it is printed on the receipt and can be searched in **Sales**, so the sale can be matched to the money that really arrived. In **Sales**, MoMo, bank and split sales without a reference show **No ID**. Kivu does not check the reference with MTN, Airtel or the bank: compare it with your statement.
 
 **Discount** — owners and managers can enter a discount before charging. Cashiers cannot give discounts.
 

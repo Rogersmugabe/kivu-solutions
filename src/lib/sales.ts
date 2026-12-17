@@ -143,3 +143,8 @@ export function returnableQty(sale: Sale, returns: SaleReturn[]): number {
 
 /** Refund for returning `qty` base units of a line: its share of what was paid (after discount), like the database. */
 export const refundFor = (sale: Sale, qty: number) => (Number(sale.qty) > 0 ? Math.round((Number(sale.total || 0) * qty) / Number(sale.qty)) : 0);
+
+/** A Mobile Money, Bank or split sale recorded without a transaction ID (optional since migration 023). */
+export function missingRef(s: { payment?: string | null; payment_ref?: string | null }): boolean {
+  return /^(mobile money|bank|split)/i.test(s.payment || '') && !(s.payment_ref || '').trim();
+}
