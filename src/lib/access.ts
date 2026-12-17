@@ -30,9 +30,9 @@ export const ROLE_LABELS: Record<Role, string> = {
 
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   owner: 'Everything, including billing, settings and staff invites.',
-  manager: 'Runs the shop: stock, suppliers, expenses, approvals and reports. No billing or settings.',
+  manager: 'Runs the shop day to day, like the owner. No staff invites, billing or settings.',
   cashier: 'Sells at the counter, runs their own cash shift and sees their sales.',
-  stock_clerk: 'Receives stock and manages products. Cannot sell or see money totals.',
+  stock_clerk: 'Receives deliveries into stock. Cannot edit products, sell or see money totals.',
   waiter: 'Opens table bills and sends orders to the kitchen.',
   kitchen: 'Sees the kitchen / bar ticket queue and marks orders as served.'
 };

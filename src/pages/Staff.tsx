@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { UserPlus, Users, Copy, MessageCircle, Check } from 'lucide-react';
+import { UserPlus, Users, Copy, MessageCircle, Check, CircleCheck, CircleX, Hand } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
 import { useAction, useEmployees, useStaffInvites } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
@@ -10,12 +10,34 @@ import { SECTION_LABELS } from '@/lib/sections';
 import { rpc } from '@/lib/supabase';
 import type { Employee, Role, Section } from '@/lib/types';
 import { copyText } from '@/lib/clipboard';
+import { roleGuide, type GuideOptions } from '@/lib/roleGuide';
+
+/** Can do / Can't do / Needs owner approval for one role (client feedback point 18). */
+function RoleGuideList({ role, opts }: { role: Role; opts: GuideOptions }) {
+  const g = roleGuide(role, opts);
+  const groups = [
+    { key: 'can', title: 'Can do', items: g.can, icon: <CircleCheck className="size-3.5 text-emerald-600" /> },
+    { key: 'cannot', title: "Can't do", items: g.cannot, icon: <CircleX className="size-3.5 text-zinc-400" /> },
+    { key: 'ask', title: 'Needs owner or manager approval', items: g.ask, icon: <Hand className="size-3.5 text-amber-600" /> }
+  ].filter(x => x.items.length);
+  return (
+    <div className="grid gap-3">
+      {groups.map(x => (
+        <div key={x.key}>
+          <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-zinc-700">{x.icon}{x.title}</p>
+          <ul className="grid gap-0.5 pl-5 text-[13px] leading-relaxed text-zinc-600">{x.items.map(i => <li key={i} className="list-disc">{i}</li>)}</ul>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 
 export default function Staff() {
   const { session, can, shop, hasFeature } = useShop();
   // The database only lets waiters and kitchen staff join bars and restaurants.
   const roleOptions = INVITABLE_ROLES.filter(r => isHospitality(shop.business_type) || (r !== 'waiter' && r !== 'kitchen'));
+  const guideOpts: GuideOptions = { approvals: hasFeature('approvals'), hospitality: isHospitality(shop.business_type) };
   const { confirm, toast } = useFeedback();
   const employees = useEmployees();
   const invites = useStaffInvites(can('invite_staff'));
@@ -146,15 +168,20 @@ export default function Staff() {
         )}
       </Card>
 
-      <Card title="What each role can do" className="mt-4">
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <Card title="What each role can do"
+        description={guideOpts.approvals
+          ? 'On your plan, staff ask for voids, stock adjustments and free items; you or a manager approve them on the Approvals page.'
+          : 'Kivu Business has no approvals: only you or a manager can void, adjust stock or give refunds. Staff cannot send requests.'}
+        className="mt-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {(['owner', ...roleOptions] as Role[]).map(r => (
-            <div key={r} className="rounded-xl border border-zinc-200 p-4">
-              <dt className="text-sm font-semibold">{ROLE_LABELS[r]}</dt>
-              <dd className="mt-1 text-[13px] leading-relaxed text-zinc-600">{ROLE_DESCRIPTIONS[r]}</dd>
-            </div>
+            <section key={r} className="rounded-xl border border-zinc-200 p-4">
+              <h3 className="text-sm font-semibold">{ROLE_LABELS[r]}</h3>
+              <p className="mb-3 mt-0.5 text-[13px] text-zinc-500">{ROLE_DESCRIPTIONS[r]}</p>
+              <RoleGuideList role={r} opts={guideOpts} />
+            </section>
           ))}
-        </dl>
+        </div>
       </Card>
 
       <Dialog open={open} onClose={() => setOpen(false)} title="Invite a staff member" description="They join with this code on their own phone and choose their own 6-digit PIN."
@@ -165,6 +192,7 @@ export default function Staff() {
           <Field label="Role" hint={ROLE_DESCRIPTIONS[form.role]}>
             <Select value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value as Role }))}>{roleOptions.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}</Select>
           </Field>
+          <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5"><RoleGuideList role={form.role} opts={guideOpts} /></div>
           {!hasFeature('staff') && <Notice tone="warn">Staff accounts need Kivu Business or higher. Upgrade your plan first, or the employee will not be able to join.</Notice>}
           {inviteError && <Notice tone="bad"><b>The database refused the invite.</b><br /><span className="break-words font-mono text-xs">{inviteError}</span></Notice>}
         </form>

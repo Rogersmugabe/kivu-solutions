@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
-import { ShieldCheck, Check, X, History } from 'lucide-react';
+import { ShieldCheck, Check, X, History, Info } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
 import { useAction, useApprovals, useAuditLogs, useSales, useShifts, useStockAdjustments } from '@/data/hooks';
 import { Badge, Button, Card, EmptyState, PageHeader, Spinner, Stat } from '@/components/ui';
 import { businessDay, formatDateTime, money } from '@/lib/format';
+import { isHospitality } from '@/lib/access';
+import { APPROVAL_KINDS } from '@/lib/roleGuide';
 import { rpc } from '@/lib/supabase';
 import type { ApprovalRequest } from '@/lib/types';
 
@@ -23,7 +25,8 @@ function requestDetail(a: ApprovalRequest): string {
 }
 
 export default function Approvals() {
-  const { can, hasFeature } = useShop();
+  const { can, hasFeature, shop } = useShop();
+  const kinds = APPROVAL_KINDS.filter(k => !k.hospitalityOnly || isHospitality(shop.business_type));
   const approvals = useApprovals();
   const sales = useSales(30);
   const adjustments = useStockAdjustments();
@@ -58,7 +61,7 @@ export default function Approvals() {
       </div>
 
       <Card title="Waiting for approval" className="mb-4" bodyClassName="p-0">
-        {approvals.isLoading ? <Spinner /> : !pending.length ? <EmptyState icon={<ShieldCheck />} title="Nothing to approve" description="Void and stock-adjustment requests from staff appear here." /> : (
+        {approvals.isLoading ? <Spinner /> : !pending.length ? <EmptyState icon={<ShieldCheck />} title="Nothing to approve" description="Requests from staff appear here. See below for what comes here." /> : (
           <ul className="divide-y divide-zinc-100">
             {pending.map(a => (
               <li key={a.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
@@ -77,6 +80,26 @@ export default function Approvals() {
           </ul>
         )}
       </Card>
+
+      <details className="card mb-4 group" open={!pending.length}>
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-3.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+          <Info className="size-4 text-zinc-500" />What comes here, and what approving does
+          <span className="ml-auto text-xs font-normal text-zinc-500 group-open:hidden">Show</span>
+        </summary>
+        <div className="border-t border-zinc-100 px-5 pb-4 pt-3">
+          <p className="mb-3 text-[13px] text-zinc-600">Staff cannot do these on their own. Their request waits here until you or a manager decide. Nothing changes until it is approved.</p>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {kinds.map(k => (
+              <li key={k.title} className="rounded-xl border border-zinc-200 p-3.5 text-[13px] leading-relaxed">
+                <p className="text-sm font-semibold">{k.title}</p>
+                <p className="text-zinc-500">From: {k.from}</p>
+                <p className="mt-1.5"><b className="font-medium text-emerald-700">Approve:</b> <span className="text-zinc-600">{k.approve}</span></p>
+                <p><b className="font-medium text-red-700">Reject:</b> <span className="text-zinc-600">{k.reject}</span></p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </details>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Exceptions" description="Voids, stock removals and cash differences" bodyClassName="p-0">
