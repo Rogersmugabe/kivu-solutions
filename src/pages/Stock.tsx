@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useShop } from '@/auth/AuthProvider';
 import { useAction, useApprovals, useProducts, useSales, useStockAdjustments, useStockPurchases } from '@/data/hooks';
 import { BarcodeScannerButton } from '@/components/BarcodeScanner';
-import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, PageHeader, Select, Spinner, Stat, cx } from '@/components/ui';
+import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, NumberInput, PageHeader, Select, Spinner, Stat, cx } from '@/components/ui';
 import { formatDateTime, money } from '@/lib/format';
 import { baseUnit, bulkUnit, unitsPerBulk } from '@/lib/sales';
 import { rows, rpc, supabase } from '@/lib/supabase';
@@ -190,7 +190,7 @@ export default function Stock() {
             </Field>
           )}
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Quantity"><Input type="number" min={0.001} step="any" value={form.qty} onChange={e => setForm(f => ({ ...f, qty: Number(e.target.value) }))} required /></Field>
+            <Field label="Quantity"><NumberInput min={0} step="any" value={form.qty} onChange={v => setForm(f => ({ ...f, qty: v }))} required /></Field>
             <Field label="Unit">
               <Select value={form.unit} onChange={e => setForm(f => ({ ...f, unit: e.target.value as 'base' | 'bulk' }))} disabled={!selected || unitsPerBulk(selected) <= 1}>
                 <option value="base">{selected ? baseUnit(selected) : 'Base unit'}</option>

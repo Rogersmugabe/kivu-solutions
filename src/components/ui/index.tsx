@@ -58,6 +58,45 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
   return <input ref={ref} className={cx('input', className)} {...rest} />;
 });
 
+/** A number field that can be emptied while typing (client feedback point 17). Each change reports
+ *  a number at once: the typed value kept within min / max (and whole if `integer`), or `empty`
+ *  (default: min, else 0) while the field is blank. When the field loses focus it shows the value
+ *  that was kept, so a blank field fills in with its default only then. */
+export function NumberInput({ value, onChange, min, max, integer, empty, onFocus, onBlur, className, ...rest }: {
+  value: number; onChange: (v: number) => void; min?: number; max?: number; integer?: boolean; empty?: number;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'min' | 'max' | 'type'>) {
+  const [text, setText] = useState(String(value));
+  const focused = useRef(false);
+  // Follow changes made from outside (a reset, another field), but never rewrite what is being typed.
+  useEffect(() => { if (!focused.current) setText(String(value)); }, [value]);
+  const keep = (n: number) => {
+    let x = integer ? Math.floor(n) : n;
+    if (min != null) x = Math.max(min, x);
+    if (max != null) x = Math.min(max, x);
+    return x;
+  };
+  return (
+    <input
+      type="number"
+      inputMode={integer ? 'numeric' : 'decimal'}
+      {...rest}
+      className={cx('input tabular', className)}
+      min={min}
+      max={max}
+      value={text}
+      onFocus={e => { focused.current = true; onFocus?.(e); }}
+      onBlur={e => { focused.current = false; setText(String(value)); onBlur?.(e); }}
+      onChange={e => {
+        const t = e.target.value;
+        setText(t);
+        if (t.trim() === '') { onChange(empty ?? min ?? 0); return; }
+        const n = Number(t);
+        if (Number.isFinite(n)) onChange(keep(n));
+      }}
+    />
+  );
+}
+
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, children, ...rest }, ref) {
   return <select ref={ref} className={cx('input', className)} {...rest}>{children}</select>;
 });

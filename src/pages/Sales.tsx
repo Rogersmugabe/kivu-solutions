@@ -4,7 +4,7 @@ import { useShop } from '@/auth/AuthProvider';
 import { useAction, useBillPayments, useDbIntegrity, useSaleReturns, useSales } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
 import { Receipt, RefundSlip, usePrint } from '@/components/print';
-import { Badge, Button, Card, Dialog, EmptyState, Field, Input, Notice, PageHeader, SearchInput, Select, Spinner, Stat, Textarea } from '@/components/ui';
+import { Badge, Button, Card, Dialog, EmptyState, Field, Input, Notice, NumberInput, PageHeader, SearchInput, Select, Spinner, Stat, Textarea } from '@/components/ui';
 import { formatDateTime, money, businessDay, daysAgo } from '@/lib/format';
 import { groupReceipts, missingRef, paymentBreakdown, refundFor, refundTotals, returnableQty } from '@/lib/sales';
 import { downloadCsv } from '@/lib/csv';
@@ -258,7 +258,7 @@ export default function Sales() {
           return (
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={`Quantity returned (of ${left})`} hint="In single units, not cartons.">
-                <Input type="number" min={1} max={left} value={form.qty} onChange={e => setForm(f => ({ ...f, qty: Math.min(left, Math.max(1, Math.floor(Number(e.target.value) || 1))) }))} />
+                <NumberInput min={1} max={left} integer value={form.qty} onChange={v => setForm(f => ({ ...f, qty: v }))} />
               </Field>
               <Field label="Refunded by">
                 <Select value={form.method} onChange={e => setForm(f => ({ ...f, method: e.target.value as RefundMethod }))}>

@@ -8,7 +8,7 @@ import { isShopBar } from '@/lib/access';
 import { soldIn } from '@/lib/sections';
 import { useFeedback } from '@/components/feedback';
 import { PaymentRequest, usePrint } from '@/components/print';
-import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Select, Spinner, Stat, cx } from '@/components/ui';
+import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, NumberInput, PageHeader, Segmented, Select, Spinner, Stat, cx } from '@/components/ui';
 import { formatTime, money } from '@/lib/format';
 import { rows, rpc, supabase } from '@/lib/supabase';
 import type { HospitalityItem, HospitalityTab } from '@/lib/types';
@@ -251,7 +251,7 @@ export default function Tables() {
             {canTakeOrders && (
               <form className="grid gap-3 rounded-xl bg-zinc-50 p-4 sm:grid-cols-[minmax(0,2fr)_80px_minmax(0,1fr)_auto] sm:items-end" onSubmit={(e: FormEvent) => { e.preventDefault(); addItem.mutate(undefined as never, { onSuccess: () => setLine(l => ({ ...l, qty: 1, note: '', complimentary: false })) }); }}>
                 <Field label="Item"><Select value={line.productId} onChange={e => setLine(l => ({ ...l, productId: e.target.value }))} required><option value="">Choose…</option>{menuItems.map(p => <option key={p.id} value={p.id}>{p.name} — {money(p.price)}</option>)}</Select></Field>
-                <Field label="Qty"><Input type="number" min={1} value={line.qty} onChange={e => setLine(l => ({ ...l, qty: Math.max(1, Number(e.target.value) || 1) }))} /></Field>
+                <Field label="Qty"><NumberInput min={1} value={line.qty} onChange={v => setLine(l => ({ ...l, qty: v }))} /></Field>
                 <Field label="Note"><Input value={line.note} onChange={e => setLine(l => ({ ...l, note: e.target.value }))} placeholder="No ice, well done…" /></Field>
                 <Button variant="primary" type="submit" icon={<Plus />} loading={addItem.isPending}>Add</Button>
                 <label className="flex items-center gap-2 text-[13px] text-zinc-600 sm:col-span-4"><input type="checkbox" checked={line.complimentary} onChange={e => setLine(l => ({ ...l, complimentary: e.target.checked }))} /><Gift className="size-3.5" /> Complimentary{!isManager && ' (needs approval)'}</label>
@@ -309,7 +309,7 @@ export default function Tables() {
         footer={<><Button onClick={() => setDialog(null)}>Cancel</Button><Button variant="primary" loading={saveTable.isPending} onClick={() => saveTable.mutate(undefined as never, { onSuccess: () => setDialog(null) })}>Add table</Button></>}>
         <div className="grid grid-cols-[minmax(0,1fr)_100px] gap-3">
           <Field label="Name"><Input value={tableForm.name} onChange={e => setTableForm(f => ({ ...f, name: e.target.value }))} placeholder="Table 5, Terrace…" autoFocus /></Field>
-          <Field label="Seats"><Input type="number" min={1} value={tableForm.seats} onChange={e => setTableForm(f => ({ ...f, seats: Number(e.target.value) }))} /></Field>
+          <Field label="Seats"><NumberInput min={1} integer value={tableForm.seats} onChange={v => setTableForm(f => ({ ...f, seats: v }))} /></Field>
         </div>
       </Dialog>
 
@@ -317,7 +317,7 @@ export default function Tables() {
         footer={<><Button onClick={() => setDialog(null)}>Cancel</Button><Button variant="primary" loading={recordWaste.isPending} onClick={() => recordWaste.mutate(undefined as never, { onSuccess: () => setDialog(null) })}>Record wastage</Button></>}>
         <div className="grid gap-4">
           <Field label="Item"><Select value={waste.productId} onChange={e => setWaste(w => ({ ...w, productId: e.target.value }))}><option value="">Choose…</option>{(products.data ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
-          <Field label="Quantity"><Input type="number" min={0.001} step="any" value={waste.qty} onChange={e => setWaste(w => ({ ...w, qty: Number(e.target.value) }))} /></Field>
+          <Field label="Quantity"><NumberInput min={0} step="any" value={waste.qty} onChange={v => setWaste(w => ({ ...w, qty: v }))} /></Field>
           <Field label="Reason"><Input value={waste.reason} onChange={e => setWaste(w => ({ ...w, reason: e.target.value }))} placeholder="Broken bottle, expired…" /></Field>
         </div>
       </Dialog>
@@ -330,7 +330,7 @@ export default function Tables() {
             {recipe.parts.map((part, i) => (
               <div key={i} className="grid grid-cols-[minmax(0,1fr)_120px_auto] items-end gap-2">
                 <Field label="Ingredient"><Select value={part.ingredient_product_id} onChange={e => setRecipe(r => ({ ...r, parts: r.parts.map((x, idx) => (idx === i ? { ...x, ingredient_product_id: e.target.value } : x)) }))}><option value="">Choose…</option>{(products.data ?? []).filter(p => p.id !== recipe.menuId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
-                <Field label="Qty per item"><Input type="number" min={0.001} step="any" value={part.qty_per_unit} onChange={e => setRecipe(r => ({ ...r, parts: r.parts.map((x, idx) => (idx === i ? { ...x, qty_per_unit: Number(e.target.value) } : x)) }))} /></Field>
+                <Field label="Qty per item"><NumberInput min={0} step="any" value={part.qty_per_unit} onChange={v => setRecipe(r => ({ ...r, parts: r.parts.map((x, idx) => (idx === i ? { ...x, qty_per_unit: v } : x)) }))} /></Field>
                 <Button variant="ghost" icon={<Trash2 />} aria-label="Remove ingredient" onClick={() => setRecipe(r => ({ ...r, parts: r.parts.filter((_, idx) => idx !== i) }))} />
               </div>
             ))}

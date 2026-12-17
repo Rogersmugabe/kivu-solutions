@@ -3,7 +3,7 @@ import { Plus, Upload, Package, Pencil, ChevronDown } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
 import { useAction, useProducts, useStockBatches, useSuppliers, writeAudit } from '@/data/hooks';
 import { BarcodeScannerButton } from '@/components/BarcodeScanner';
-import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, PageHeader, SearchInput, Segmented, Select, Spinner, Stat } from '@/components/ui';
+import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, Notice, NumberInput, PageHeader, SearchInput, Segmented, Select, Spinner, Stat } from '@/components/ui';
 import { formatAmount, formatDate, money } from '@/lib/format';
 import { baseUnit, bulkUnit, stockStatus, unitsPerBulk } from '@/lib/sales';
 import { parseCsv } from '@/lib/csv';
@@ -286,10 +286,10 @@ export default function Products() {
               : <Field label="Cost price (per base unit)" hint="Used for profit and stock value."><MoneyInput value={draft.cost} onChange={v => set('cost', v)} /></Field>}
           <Field label="Base unit" hint="How you sell one item."><Input value={draft.base_unit} onChange={e => set('base_unit', e.target.value)} placeholder="Piece, Bottle, Kg" /></Field>
           <Field label="Bulk unit" hint="How you buy in bulk."><Input value={draft.bulk_unit} onChange={e => set('bulk_unit', e.target.value)} placeholder="Carton, Crate" /></Field>
-          <Field label="Base units per bulk unit"><Input type="number" min={1} value={draft.units_per_bulk} onChange={e => set('units_per_bulk', Math.max(1, Math.floor(Number(e.target.value) || 1)))} /></Field>
-          <Field label="Low-stock alert at" hint="In base units."><Input type="number" min={0} value={draft.low_stock} onChange={e => set('low_stock', Math.max(0, Number(e.target.value) || 0))} /></Field>
+          <Field label="Base units per bulk unit"><NumberInput min={1} integer value={draft.units_per_bulk} onChange={v => set('units_per_bulk', v)} /></Field>
+          <Field label="Low-stock alert at" hint="In base units."><NumberInput min={0} value={draft.low_stock} onChange={v => set('low_stock', v)} /></Field>
           <Field label="Expiry date"><Input type="date" value={draft.expiry_date} onChange={e => set('expiry_date', e.target.value)} /></Field>
-          {editing === 'new' && !draft.portion_of && <Field label="Opening stock" hint="Units you already have. Recorded as an opening-stock movement; later changes go through Stock movements."><Input type="number" min={0} value={draft.qty} onChange={e => set('qty', Math.max(0, Number(e.target.value) || 0))} /></Field>}
+          {editing === 'new' && !draft.portion_of && <Field label="Opening stock" hint="Units you already have. Recorded as an opening-stock movement; later changes go through Stock movements."><NumberInput min={0} integer value={draft.qty} onChange={v => set('qty', v)} /></Field>}
           {editing !== 'new' && editing && !draft.portion_of && !isPortion(editing) && <Notice className="sm:col-span-2">Stock quantity ({Number(editing.qty)} {baseUnit(editing).toLowerCase()}) changes only through Stock movements, so every change is recorded.</Notice>}
           {editingBatches.length > 0 && !draft.portion_of && editing && editing !== 'new' && <BatchList batches={editingBatches} product={editing} suppliers={suppliers.data ?? []} />}
           <PortionFields draft={draft} set={set} choices={wholeItemChoices(list, editing === 'new' ? null : editing)} byId={byId}
@@ -357,7 +357,7 @@ function PortionFields({ draft, set, choices, byId, locked }: {
       </Field>
       {draft.portion_of && (
         <Field label={`How many pieces does one ${parent?.name ?? 'whole item'} make?`} hint={`Selling one takes ${portionLabel({ portions_per_parent: draft.per_parent }, parent)} off its stock.`}>
-          <Input type="number" min={1} step="any" value={draft.per_parent} onChange={e => set('per_parent', Math.max(0, Number(e.target.value) || 0))} />
+          <NumberInput min={0} step="any" empty={0} value={draft.per_parent} onChange={v => set('per_parent', v)} />
         </Field>
       )}
       {draft.portion_of && parent && (

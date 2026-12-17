@@ -3,7 +3,7 @@ import { Smartphone, Monitor } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
 import { useAction, useDevices } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
-import { Badge, Button, Card, EmptyState, Field, Input, MoneyInput, PageHeader, Textarea } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, Field, Input, MoneyInput, NumberInput, PageHeader, Textarea } from '@/components/ui';
 import { money } from '@/lib/format';
 import { businessTypeLabel } from '@/lib/access';
 import { formatDateTime } from '@/lib/format';
@@ -96,7 +96,7 @@ export default function Settings() {
           <Card title="Tax" description="Prices include tax; receipts show the tax part.">
             <form className="grid gap-4" onSubmit={submit(saveTax)}>
               <div className="grid grid-cols-2 gap-4">
-                <Field label="Tax rate (%)"><Input type="number" min={0} max={100} step="0.01" value={tax.rate} onChange={e => setTax(t => ({ ...t, rate: Number(e.target.value) }))} /></Field>
+                <Field label="Tax rate (%)"><NumberInput min={0} max={100} step="0.01" value={tax.rate} onChange={v => setTax(t => ({ ...t, rate: v }))} /></Field>
                 <Field label="Label"><Input value={tax.label} onChange={e => setTax(t => ({ ...t, label: e.target.value }))} /></Field>
               </div>
               <Field label="Tax number (TIN)"><Input value={tax.number} onChange={e => setTax(t => ({ ...t, number: e.target.value }))} /></Field>

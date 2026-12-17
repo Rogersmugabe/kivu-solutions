@@ -4,7 +4,7 @@ import { Plus, Truck, Trash2, Wallet, Pencil } from 'lucide-react';
 import { useShop } from '@/auth/AuthProvider';
 import { useAction, useProducts, useSupplierPayments, useSupplierPurchases, useSuppliers, writeAudit } from '@/data/hooks';
 import { useFeedback } from '@/components/feedback';
-import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, PageHeader, Segmented, Select, Spinner, Stat, Textarea } from '@/components/ui';
+import { Badge, Button, Card, Dialog, EmptyState, Field, Input, MoneyInput, NumberInput, PageHeader, Segmented, Select, Spinner, Stat, Textarea } from '@/components/ui';
 import { formatDate, formatDateTime, money } from '@/lib/format';
 import { baseUnit, bulkUnit, unitsPerBulk } from '@/lib/sales';
 import { rpc, supabase } from '@/lib/supabase';
@@ -174,7 +174,7 @@ export default function Suppliers() {
               return (
                 <div key={i} className="grid gap-2 rounded-xl border border-zinc-200 p-3 sm:grid-cols-[minmax(0,2fr)_90px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
                   <Field label="Product"><Select value={l.product_id} onChange={e => setLine(i, { product_id: e.target.value, unit_mode: 'base' })} required><option value="">Choose…</option>{stockItems(products.data ?? []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
-                  <Field label="Qty"><Input type="number" min={0.001} step="any" value={l.entered_qty} onChange={e => setLine(i, { entered_qty: Number(e.target.value) })} /></Field>
+                  <Field label="Qty"><NumberInput min={0} step="any" value={l.entered_qty} onChange={v => setLine(i, { entered_qty: v })} /></Field>
                   <Field label="Unit"><Select value={l.unit_mode} onChange={e => setLine(i, { unit_mode: e.target.value as Line['unit_mode'] })} disabled={!p || unitsPerBulk(p) <= 1}>
                     <option value="base">{p ? baseUnit(p) : 'Base unit'}</option>{p && unitsPerBulk(p) > 1 && <option value="bulk">{bulkUnit(p)} ({unitsPerBulk(p)})</option>}
                   </Select></Field>
