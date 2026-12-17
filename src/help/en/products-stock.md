@@ -63,10 +63,12 @@ Filter by type or product to follow one item. The cards show units in, units out
 
 For deliveries with an invoice or money owed, use **Suppliers → Record purchase** instead — it adds stock and tracks the debt.
 
-### Correct stock (Kivu Control and higher)
+### Correct stock
 
-1. **Adjust stock** (owners and managers) or **Request adjustment** (stock clerks).
+1. **Adjust stock** (owners and managers) or **Request adjustment** (stock clerks, Kivu Control and higher).
 2. Choose *Remove* or *Add*, the quantity and the **reason**.
-3. Managers' adjustments apply immediately. Requests wait in **Approvals**; they appear as *Pending* here until approved or rejected.
+3. Owners' and managers' adjustments apply immediately. Requests wait in **Approvals**; they appear as *Pending* here until approved or rejected.
+
+On **Kivu Business** only the owner and managers can adjust stock, and there is no approval step. Every adjustment is recorded in Stock movements with who made it, when and why.
 
 Kivu will not let stock go below zero.

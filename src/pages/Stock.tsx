@@ -19,8 +19,9 @@ const ADJUST_REASONS = ['Stock count correction', 'Damaged', 'Expired', 'Theft /
 
 export default function Stock() {
   const { shop, can, hasFeature } = useShop();
-  // Stock adjustments (and requests for them) are a Kivu Control feature in the database.
-  const canAdjust = can('adjust_stock') && hasFeature('approvals');
+  // Kivu Control and Pro: stock clerks request, owners and managers apply (approvals). Other plans
+  // (Kivu Business): only owners and managers, directly. Same rule in the database (migration 022).
+  const canAdjust = can('adjust_stock') && (hasFeature('approvals') || can('approve'));
   const products = useProducts();
   const purchases = useStockPurchases();
   const adjustments = useStockAdjustments(can('approve'));
@@ -114,11 +115,12 @@ export default function Stock() {
         </>}
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={`mb-4 grid grid-cols-2 gap-3 ${hasFeature('approvals') ? 'lg:grid-cols-4' : 'lg:grid-cols-3 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1'}`}>
         <Stat label="Units in · 7 days" value={inWeek.toLocaleString('en-RW')} icon={<ArrowDownLeft />} />
         <Stat label="Units out · 7 days" value={outWeek.toLocaleString('en-RW')} icon={<ArrowUpRight />} />
         <Stat label="Losses · 7 days" value={lossWeek.toLocaleString('en-RW')} hint="Removed by adjustment or wastage" tone={lossWeek ? 'bad' : 'default'} />
-        <Stat label="Pending approval" value={movements.filter(m => m.pending).length} tone={movements.some(m => m.pending) ? 'warn' : 'default'} />
+        {/* Approvals are a Kivu Control feature: on Business adjustments apply at once. */}
+        {hasFeature('approvals') && <Stat label="Pending approval" value={movements.filter(m => m.pending).length} tone={movements.some(m => m.pending) ? 'warn' : 'default'} />}
       </div>
 
       <Card bodyClassName="p-0">

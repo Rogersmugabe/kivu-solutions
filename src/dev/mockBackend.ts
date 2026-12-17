@@ -317,8 +317,12 @@ const rpcAnswers: Record<string, (body: Record<string, unknown>) => unknown> = {
     db.supplier_purchases.unshift({ id, shop_id: shopId, supplier_id: String(body.p_supplier_id), total_amount: total, paid_amount: paid, balance_due: total - paid, invoice_no: (body.p_invoice_no as string) || '', due_date: (body.p_due_date as string) || '', created_at: new Date().toISOString() });
     return { purchase_id: id, total, new_stock_total: items.length };
   },
+  // Same rules as migration 022: requests (and approvals) only on Control and Pro.
   request_or_adjust_stock: body => {
-    if (role !== 'owner' && role !== 'manager') return 'requested';
+    if (role !== 'owner' && role !== 'manager') {
+      if (!['control', 'pro'].includes(String(db.shops[0].plan))) throw new Error('On Kivu Business only the owner or a manager can adjust stock');
+      return 'requested';
+    }
     const p = db.products.find(x => x.id === body.p_product_id) as (MockProduct & { name: string }) | undefined;
     if (p) {
       const before = Number(p.qty || 0), delta = Number(body.p_qty_delta || 0);
